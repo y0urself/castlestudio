@@ -1,8 +1,8 @@
 # CastleStudio
 
 CastleStudio is a Python CLI for exploring YouTube channel analytics.
-This first version provides the CLI entry point, help and version information.
-It runs locally without a Google account.
+You can sign in to Google and check your credentials. Channel reports are
+planned for a later version.
 
 ## Getting started
 
@@ -18,9 +18,48 @@ On the first run, uv reads `.python-version`, downloads Python 3.13 if needed,
 creates `.venv` and installs the project. You can run commands without
 activating the environment.
 
+## Connect your YouTube channel
+
+1. Create or select a project in the [Google Cloud console](https://console.cloud.google.com/).
+   Enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com)
+   and [YouTube Analytics API](https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com).
+2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview),
+   configure the consent screen. For an external app in Testing, add the Google
+   account that owns your channel as a test user under **Audience**.
+3. Under **Data Access**, add the read-only scopes
+   `https://www.googleapis.com/auth/youtube.readonly` and
+   `https://www.googleapis.com/auth/yt-analytics.readonly`.
+4. Under **Clients**, create an OAuth client of type **Desktop app**.
+   Download its JSON file and save it outside the repository as
+   `~/.config/castlestudio/client_secret.json`. To use another location,
+   pass `--client-secrets PATH` to `auth login`.
+
+```sh
+uv run castlestudio auth login
+uv run castlestudio auth status
+```
+
+Choose the account and channel in your browser and grant both permissions.
+On WSL, use `uv run castlestudio auth login --no-browser` to print a link
+you can open in your Windows browser. The browser must be able to reach the
+temporary callback on `127.0.0.1`. The login times out after five minutes.
+
+CastleStudio keeps one login in `~/.config/castlestudio/token.json`.
+This file contains an unencrypted refresh token. Keep both JSON files private.
+On Linux and WSL the CLI creates the token file with mode `0600`.
+Signing in again replaces it only after successful authorization.
+
+`auth status` checks the saved credentials and refreshes an expiring access
+token when necessary. It does not open a browser or query your channel.
+It exits with code 1 if you need to sign in or a refresh fails.
+For external apps in Testing, Google [expires refresh tokens after seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
+To disconnect, [revoke access in Google](https://myaccount.google.com/connections)
+and delete the local token file.
+
 ## Development
 
-Run the same checks as CI.
+Run the same checks as CI. Tests use temporary credentials and require no
+Google account.
 
 ```sh
 uv sync --locked
