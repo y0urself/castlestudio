@@ -29,10 +29,15 @@ activating the environment.
 3. Under **Data Access**, add the read-only scopes
    `https://www.googleapis.com/auth/youtube.readonly` and
    `https://www.googleapis.com/auth/yt-analytics.readonly`.
-4. Under **Clients**, create an OAuth client of type **Desktop app**.
+4. Under **Clients**, follow Google's instructions to
+   [create an OAuth 2.0 client](https://developers.google.com/identity/protocols/oauth2/native-app#creatingcred)
+   and select **Desktop app** as the application type.
    Download its JSON file and save it outside the repository as
    `~/.config/castlestudio/client_secret.json`. To use another location,
    pass `--client-secrets PATH` to `auth login`.
+
+Sign in to let CastleStudio obtain the access and refresh tokens from Google.
+You don't need to create a personal access token (PAT).
 
 ```sh
 uv run castlestudio auth login
