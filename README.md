@@ -20,44 +20,21 @@ activating the environment.
 
 ## Connect your YouTube channel
 
-1. Create or select a project in the [Google Cloud console](https://console.cloud.google.com/).
-   Enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com)
-   and [YouTube Analytics API](https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com).
-2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview),
-   configure the consent screen. For an external app in Testing, add the Google
-   account that owns your channel as a test user under **Audience**.
-3. Under **Data Access**, add the read-only scopes
-   `https://www.googleapis.com/auth/youtube.readonly` and
-   `https://www.googleapis.com/auth/yt-analytics.readonly`.
-4. Under **Clients**, follow Google's instructions to
-   [create an OAuth 2.0 client](https://developers.google.com/identity/protocols/oauth2/native-app#creatingcred)
-   and select **Desktop app** as the application type.
-   Download its JSON file and save it outside the repository as
-   `~/.config/castlestudio/client_secret.json`. To use another location,
-   pass `--client-secrets PATH` to `auth login`.
+Follow the [YouTube API setup guide](docs/youtube-api.md) to enable the APIs,
+create a desktop OAuth client and sign in on Linux, macOS, Windows or WSL.
 
-Sign in to let CastleStudio obtain the access and refresh tokens from Google.
-You don't need to create a personal access token (PAT).
+If you've already set up your client, run these commands from the repository root.
 
 ```sh
 uv run castlestudio auth login
 uv run castlestudio auth status
 ```
 
-Choose the account and channel in your browser and grant both permissions.
-On WSL, use `uv run castlestudio auth login --no-browser` to print a link
-you can open in your Windows browser. The browser must be able to reach the
-temporary callback on `127.0.0.1`. The login times out after five minutes.
+On WSL, use `uv run castlestudio auth login --no-browser` and open the printed
+link in your Windows browser. See [troubleshooting](docs/youtube-api.md#troubleshooting)
+if Google blocks access or you see the wrong channel.
 
-CastleStudio keeps one login in `~/.config/castlestudio/token.json`.
-This file contains an unencrypted refresh token. Keep both JSON files private.
-On Linux and WSL the CLI creates the token file with mode `0600`.
-Signing in again replaces it only after successful authorization.
-
-`auth status` checks the saved credentials and refreshes an expiring access
-token when necessary. It does not open a browser or query your channel.
-It exits with code 1 if you need to sign in or a refresh fails.
-For external apps in Testing, Google [expires refresh tokens after seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
+CastleStudio stores one login in `~/.config/castlestudio/token.json`.
 To disconnect, [revoke access in Google](https://myaccount.google.com/connections)
 and delete the local token file.
 
