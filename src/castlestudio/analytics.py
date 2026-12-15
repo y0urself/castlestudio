@@ -16,11 +16,12 @@ from castlestudio import reach, reports
 FORMATS = {
     "VIDEO_ON_DEMAND": "Videos",
     "SHORTS": "Shorts",
+    "POSTS": "Posts",
     "LIVE_STREAM": "Live streams",
     "STORY": "Stories",
     "UNSPECIFIED": "Unclassified",
 }
-FILTERS = {"videos": "VIDEO_ON_DEMAND", "shorts": "SHORTS"}
+FILTERS = {"videos": "VIDEO_ON_DEMAND", "shorts": "SHORTS", "posts": "POSTS"}
 
 
 def add_commands(commands) -> None:
@@ -128,10 +129,13 @@ def _table(period, report, kinds, titles, rates, new_rates, *, show_channel) -> 
             table.add_row(Text(name), style="bold cyan")
         for row in report.videos.get(kind, []):
             key = row.video
-            if key not in titles:
+            title = titles.get(key)
+            if not title and kind == "POSTS":
+                title = f"https://www.youtube.com/watch?v={key}"
+            if not title:
                 missing.append((name, row))
                 continue
-            add_row(row, titles[key], rates.by_video.get(key), new_rates.get(key))
+            add_row(row, title, rates.by_video.get(key), new_rates.get(key))
     if missing:
         table.add_section()
         table.add_row("Title unavailable", style="bold yellow")
@@ -193,7 +197,13 @@ def run(args: argparse.Namespace, credentials) -> None:
             kinds = [k for k in FORMATS if k in available] + sorted(
                 available - FORMATS.keys()
             )
-        ids = [row.video for kind in kinds for row in report.videos.get(kind, [])]
+        # Community posts have Analytics IDs, but videos.list has no title for them.
+        ids = [
+            row.video
+            for kind in kinds
+            if kind != "POSTS"
+            for row in report.videos.get(kind, [])
+        ]
         try:
             titles = reports.video_titles(session, ids)
         except reports.ReportError as exc:

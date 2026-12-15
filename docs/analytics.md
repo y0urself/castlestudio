@@ -7,13 +7,14 @@ with `uv run castlestudio channel`. Use the same terminal for these commands.
 uv run castlestudio analytics --days 28
 uv run castlestudio analytics --type videos
 uv run castlestudio analytics --type shorts
+uv run castlestudio analytics --type posts
 uv run castlestudio analytics --days 7 --limit 25
 uv run castlestudio analytics --days 28 --channel-only
 uv run castlestudio analytics --days 28 --end 2026-11-30
 ```
 
-The default view starts with the channel total. Videos and Shorts each have
-their own total and ranking by views. Use `--type videos` or `--type shorts`
+The default view starts with the channel total. Videos, Shorts and posts each
+have a total and ranking by views. Use `--type videos`, `--type shorts` or `--type posts`
 for a single format. Use `--channel-only` to hide individual items.
 
 CastleStudio uses YouTube's [creatorContentType](https://developers.google.com/youtube/analytics/dimensions#creatorContentType)
@@ -22,16 +23,15 @@ to keep regular videos, Shorts, live streams and unclassified content separate.
 returns up to 200 rows across all formats, so some lists can be shorter.
 Separate queries supply channel and format totals for the full period.
 
-If Analytics rejects a format breakdown with HTTP 400, the CLI shows the
-rejected dimensions and metrics. It retries format totals by day and can
-look up content types separately from the video ranking. If YouTube still
-withholds the breakdown, the default view keeps the available metrics and
-lists unmatched items under **Unclassified**.
+CastleStudio requests the ranking and content types separately and matches
+them by ID. If Analytics rejects a format breakdown with HTTP 400, the CLI
+shows the rejected dimensions and metrics. It retries format totals by day
+and lists unmatched items under **Unclassified**.
 
-If YouTube returns stats for an ID but no video title, look under **Title
-unavailable**. The link can lead to a [community image post](https://support.google.com/youtube/thread/446107479)
-with views in the Shorts feed. A missing title alone does not identify a post.
-The row keeps its own metrics, even if the post links to another video.
+[Community image posts](https://support.google.com/youtube/thread/446107479)
+can earn views in the Shorts feed. When Analytics labels an item as a post,
+the **Posts** section shows a link and the post's own metrics. Other items
+without video titles appear under **Title unavailable**.
 
 Dates are inclusive and use Pacific time. The CLI checks the last 28 completed
 days for the latest day YouTube reports for all three Analytics metrics. It

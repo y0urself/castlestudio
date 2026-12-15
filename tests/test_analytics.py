@@ -59,11 +59,27 @@ def formats():
     )
 
 
+def ranking_responses(*rows):
+    """Simulate two independent reports, each with its own column order."""
+    return (
+        query(
+            "video views estimatedMinutesWatched engagedViews",
+            *[
+                [key, views, minutes, engaged]
+                for key, _, views, engaged, minutes in rows
+            ],
+        ),
+        query(
+            "video creatorContentType views",
+            *[[key, kind, views] for key, kind, views, _, _ in reversed(rows)],
+        ),
+    )
+
+
 def top():
-    return query(
-        "video views creatorContentType estimatedMinutesWatched engagedViews",
-        ["example", 200, "VIDEO_ON_DEMAND", 30, 180],
-        ["no-title", 15, "SHORTS", 0, 0],
+    return ranking_responses(
+        ("example", "videoOnDemand", 200, 180, 30),
+        ("no-title", "shorts", 15, 0, 0),
     )
 
 
@@ -74,7 +90,7 @@ def test_table_uses_separate_channel_total_and_matching_period(send, capsys, tmp
         latest(),
         total(),
         formats(),
-        top(),
+        *top(),
         response({"items": [{"id": "example", "snippet": {"title": "[red]Castle"}}]}),
         response({}),
     ]
@@ -91,15 +107,18 @@ def test_table_uses_separate_channel_total_and_matching_period(send, capsys, tmp
         assert q["ids"] == ["channel==MINE"]
         assert q["metrics"] == ["views,engagedViews,estimatedMinutesWatched"]
     assert queries[0]["dimensions"] == ["day"]
-    for q in queries[1:4]:
+    for q in queries[1:5]:
         assert q["startDate"] == ["2025-02-11"]
         assert q["endDate"] == ["2025-03-10"]
     assert "dimensions" not in queries[1]
     assert queries[2]["dimensions"] == ["creatorContentType"]
-    assert queries[3]["dimensions"] == ["video,creatorContentType"]
+    assert queries[3]["dimensions"] == ["video"]
     assert queries[3]["maxResults"] == ["200"]
     assert queries[3]["sort"] == ["-views"]
-    assert queries[4]["id"] == ["example,no-title"]
+    assert queries[4]["dimensions"] == ["video,creatorContentType"]
+    assert queries[4]["metrics"] == ["views"]
+    assert queries[4]["filters"] == ["video==example,no-title"]
+    assert queries[5]["id"] == ["example,no-title"]
     out, err = capsys.readouterr()
     assert "setup-ctr" in err
     text = " ".join(out.split())
@@ -115,8 +134,7 @@ def test_table_uses_separate_channel_total_and_matching_period(send, capsys, tmp
 
 
 def test_limit_and_ctr_are_independent_per_format(send, capsys, monkeypatch):
-    ranked = query(
-        "video creatorContentType views engagedViews estimatedMinutesWatched",
+    ranked = ranking_responses(
         ["s1", "SHORTS", 500, 300, 20],
         ["s2", "SHORTS", 400, 180, 10],
         ["v1", "VIDEO_ON_DEMAND", 200, 190, 65],
@@ -130,7 +148,7 @@ def test_limit_and_ctr_are_independent_per_format(send, capsys, monkeypatch):
             ]
         }
     )
-    send.side_effect = [latest(), total(), formats(), ranked, titles]
+    send.side_effect = [latest(), total(), formats(), *ranked, titles]
     rates = Mock(
         return_value=reach.ThumbnailRates(
             {None: 5, "s1": 7, "v1": 2}, {"SHORTS": 6, "VIDEO_ON_DEMAND": 4}
@@ -160,13 +178,65 @@ def test_limit_and_ctr_are_independent_per_format(send, capsys, monkeypatch):
 )
 def test_select_format(choice, key, label, hidden, send, capsys):
     title = response({"items": [{"id": key, "snippet": {"title": "Selected"}}]})
-    send.side_effect = [latest(), total(), formats(), top(), title, response({})]
+    send.side_effect = [latest(), total(), formats(), *top(), title, response({})]
     cli.main(["analytics", "--type", choice])
     out = capsys.readouterr().out
-    query = parse_qs(urlsplit(send.call_args_list[4].args[0].url).query)
+    query = parse_qs(urlsplit(send.call_args_list[5].args[0].url).query)
     assert query["id"] == [key]
     assert label in out and "Selected" in out
     assert hidden not in out and "Channel total" not in out
+
+
+@pytest.mark.parametrize("selection", [[], ["--type", "posts"]])
+def test_posts_have_their_own_links_and_skip_video_metadata(selection, send, capsys):
+    groups = query(
+        "creatorContentType views engagedViews estimatedMinutesWatched",
+        ["posts", 40, 20, 6],
+        ["shorts", 90, 60, 10],
+        ["videoOnDemand", 100, 95, 120],
+    )
+    ranking = ranking_responses(
+        ("video1", "videoOnDemand", 100, 95, 120),
+        ("short1", "shorts", 90, 60, 10),
+        ("post1", "posts", 40, 20, 6),
+    )
+    titles = response(
+        {
+            "items": [
+                {"id": "video1", "snippet": {"title": "First video"}},
+                {"id": "short1", "snippet": {"title": "First short"}},
+            ]
+        }
+    )
+    send.side_effect = [
+        latest(),
+        total(),
+        groups,
+        *ranking,
+        *([] if selection else [titles]),
+        response({}),
+    ]
+    cli.main(["analytics", *selection])
+    out, err = capsys.readouterr()
+    assert (
+        "Posts total 40 20 0.10 - - https://www.youtube.com/watch?v=post1"
+        in " ".join(out.split())
+    )
+    assert "Title unavailable" not in out and "HTTP 400" not in err
+    if selection:
+        assert "Videos total" not in out and "Shorts total" not in out
+        assert not any(
+            c.args[0].url.startswith(reports.VIDEOS) for c in send.call_args_list
+        )
+    else:
+        assert (
+            out.index("Videos total")
+            < out.index("Shorts total")
+            < out.index("Posts total")
+        )
+        assert parse_qs(urlsplit(send.call_args_list[5].args[0].url).query)["id"] == [
+            "video1,short1"
+        ]
 
 
 def test_unclassified_and_live_content_stay_separate(send, capsys):
@@ -175,13 +245,12 @@ def test_unclassified_and_live_content_stay_separate(send, capsys):
         ["UNSPECIFIED", 50, 20, 6],
         ["LIVE_STREAM", 300, 295, 900],
     )
-    ranked = query(
-        "video creatorContentType views engagedViews estimatedMinutesWatched",
+    ranked = ranking_responses(
         ["live", "LIVE_STREAM", 300, 295, 900],
         ["unknown", "UNSPECIFIED", 50, 20, 6],
     )
     title = response({"items": [{"id": "live", "snippet": {"title": "Live build"}}]})
-    send.side_effect = [latest(), total(), groups, ranked, title, response({})]
+    send.side_effect = [latest(), total(), groups, *ranked, title, response({})]
     cli.main(["analytics"])
     out = " ".join(capsys.readouterr().out.split())
     assert "Videos total" not in out and "Shorts total" not in out
@@ -216,7 +285,7 @@ def test_rejected_format_total_uses_daily_rows(send, capsys):
         total(),
         rejected(),
         daily,
-        top(),
+        *top(),
         response({}),
         response({}),
     ]
@@ -227,7 +296,7 @@ def test_rejected_format_total_uses_daily_rows(send, capsys):
     assert "test-token" not in err
 
 
-def test_rejected_ranking_joins_by_id_with_views_only(send, capsys):
+def test_ranking_joins_by_id_without_rejected_query(send, capsys):
     ranking = query(
         "video views engagedViews estimatedMinutesWatched",
         ["a", 900, 850, 90],
@@ -250,7 +319,6 @@ def test_rejected_ranking_joins_by_id_with_views_only(send, capsys):
         latest(),
         total(),
         formats(),
-        rejected(),
         ranking,
         labels,
         titles,
@@ -259,16 +327,15 @@ def test_rejected_ranking_joins_by_id_with_views_only(send, capsys):
     cli.main(["analytics", "--days", "7", "--limit", "25"])
     out, err = capsys.readouterr()
     queries = [parse_qs(urlsplit(c.args[0].url).query) for c in send.call_args_list]
-    assert queries[4]["dimensions"] == ["video"]
-    assert queries[5]["filters"] == ["video==a,b"]
-    assert queries[5]["metrics"] == ["views"]
-    assert "sort" not in queries[5]
+    assert queries[3]["dimensions"] == ["video"]
+    assert queries[4]["filters"] == ["video==a,b"]
+    assert queries[4]["metrics"] == ["views"]
+    assert "sort" not in queries[4]
     assert all(
         q["startDate"] == ["2025-03-04"] and q["endDate"] == ["2025-03-10"]
-        for q in queries[1:6]
+        for q in queries[1:5]
     )
-    assert "dimensions=video,creatorContentType" in err and "HTTP 400" in err
-    assert "Unsupported query combination" in err
+    assert "HTTP 400" not in err
     assert "test-token" not in err
     assert (
         out.index("Videos total")
@@ -285,7 +352,6 @@ def test_unavailable_format_breakdown_keeps_original_ranking(send, capsys):
     send.side_effect = [
         latest(),
         total(),
-        rejected(),
         rejected(),
         rejected(),
         ranking,
@@ -309,6 +375,7 @@ def test_rejected_core_query_names_the_request(send, capsys):
     assert exc.value.code == 1
     _, err = capsys.readouterr()
     assert "dimensions=day" in err and "HTTP 400" in err
+    assert "Unsupported query combination" in err
     assert "test-token" not in err
     assert send.call_count == 1
 
@@ -317,7 +384,7 @@ def test_reporting_denied_still_shows_channel_total(send, capsys):
     send.side_effect = [
         total(),
         formats(),
-        top(),
+        *top(),
         response({"error": "test-token"}, 403),
     ]
     cli.main(["analytics", "--end", "2025-03-09", "--days", "1", "--channel-only"])
@@ -327,14 +394,14 @@ def test_reporting_denied_still_shows_channel_total(send, capsys):
     assert "Reporting API" in err and "test-token" not in err
     assert "Videos total" in out and "Shorts total" in out
     assert "example" not in out
-    assert send.call_count == 4
+    assert send.call_count == 5
 
 
 def test_missing_job_explains_ctr_after_table(send, capsys, monkeypatch):
     import sys
 
     monkeypatch.setattr(sys, "stderr", sys.stdout)
-    send.side_effect = [total(), formats(), top(), response({})]
+    send.side_effect = [total(), formats(), *top(), response({})]
     cli.main(["analytics", "--end", "2025-03-09", "--channel-only"])
     out = capsys.readouterr().out
     assert out.index("Channel total") < out.index("Thumbnail CTR unavailable")
@@ -346,7 +413,7 @@ def test_unavailable_titles_fall_back_to_links(send, capsys):
         latest(),
         total(),
         formats(),
-        top(),
+        *top(),
         response({}, 403),
         response({}),
     ]
@@ -492,7 +559,7 @@ def test_narrow_output_and_reach_when_available(send, capsys, monkeypatch):
     send.side_effect = [
         total(),
         formats(),
-        top(),
+        *top(),
         response({"jobs": [{"reportTypeId": reach.REACH, "id": "test"}]}),
         response(
             {

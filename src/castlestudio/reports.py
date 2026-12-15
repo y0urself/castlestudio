@@ -218,9 +218,13 @@ def _stats(row: dict, *, by_video: bool = False) -> Stats:
 
 def _content_type(row: dict) -> str:
     kind = row.get("creatorContentType")
-    if not isinstance(kind, str) or not kind:
+    if not isinstance(kind, str) or not kind.strip():
         raise ReportError("Missing or invalid Analytics content type.")
-    return kind
+    # Analytics can return camelCase labels as well as the documented enums.
+    kind = kind.strip().upper()
+    return {"VIDEOONDEMAND": "VIDEO_ON_DEMAND", "LIVESTREAM": "LIVE_STREAM"}.get(
+        kind, kind
+    )
 
 
 def _format_totals(session, period: Period, warnings: list[str]) -> dict[str, Stats]:
@@ -249,13 +253,10 @@ def _format_totals(session, period: Period, warnings: list[str]) -> dict[str, St
 
 
 def _ranking(session, period: Period, warnings: list[str]) -> list[dict]:
-    options = {"sort": "-views", "maxResults": RANKING_SIZE}
-    try:
-        return _query(session, period, dimensions="video,creatorContentType", **options)
-    except QueryRejected as exc:
-        warnings.append(f"{exc} Requesting metrics and formats separately.")
-
-    rows = _query(session, period, dimensions="video", **options)
+    # YouTube rejects creatorContentType on the sorted multi-metric report.
+    rows = _query(
+        session, period, dimensions="video", sort="-views", maxResults=RANKING_SIZE
+    )
     if not rows:
         return []
     # A multi-ID video filter allows grouping by video in a playback report.
