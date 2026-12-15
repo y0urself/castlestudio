@@ -198,6 +198,121 @@ def test_absent_format_does_not_invent_zeroes(send, capsys):
     assert "No analytics for shorts" in capsys.readouterr().out
 
 
+def rejected():
+    return response(
+        {"error": {"message": "The query is not supported. test-token"}}, 400
+    )
+
+
+def test_rejected_format_total_uses_daily_rows(send, capsys):
+    daily = query(
+        "day creatorContentType views engagedViews estimatedMinutesWatched",
+        ["2025-03-09", "SHORTS", 500, 300, 10],
+        ["2025-03-10", "SHORTS", 1000, 210, 25],
+        ["2025-03-10", "VIDEO_ON_DEMAND", 1000, 980, 100],
+    )
+    send.side_effect = [
+        latest(),
+        total(),
+        rejected(),
+        daily,
+        top(),
+        response({}),
+        response({}),
+    ]
+    cli.main(["analytics", "--days", "7", "--limit", "25"])
+    out, err = capsys.readouterr()
+    assert "Shorts total 1,500 510 0.58" in " ".join(out.split())
+    assert "dimensions=creatorContentType" in err and "HTTP 400" in err
+    assert "test-token" not in err
+
+
+def test_rejected_ranking_joins_by_id_with_views_only(send, capsys):
+    ranking = query(
+        "video views engagedViews estimatedMinutesWatched",
+        ["a", 900, 850, 90],
+        ["b", 600, 300, 30],
+    )
+    labels = query(
+        "video creatorContentType views",
+        ["b", "SHORTS", 600],
+        ["a", "VIDEO_ON_DEMAND", 900],
+    )
+    titles = response(
+        {
+            "items": [
+                {"id": "a", "snippet": {"title": "First video"}},
+                {"id": "b", "snippet": {"title": "First short"}},
+            ]
+        }
+    )
+    send.side_effect = [
+        latest(),
+        total(),
+        formats(),
+        rejected(),
+        ranking,
+        labels,
+        titles,
+        response({}),
+    ]
+    cli.main(["analytics", "--days", "7", "--limit", "25"])
+    out, err = capsys.readouterr()
+    queries = [parse_qs(urlsplit(c.args[0].url).query) for c in send.call_args_list]
+    assert queries[4]["dimensions"] == ["video"]
+    assert queries[5]["filters"] == ["video==a,b"]
+    assert queries[5]["metrics"] == ["views"]
+    assert "sort" not in queries[5]
+    assert all(
+        q["startDate"] == ["2025-03-04"] and q["endDate"] == ["2025-03-10"]
+        for q in queries[1:6]
+    )
+    assert "dimensions=video,creatorContentType" in err and "HTTP 400" in err
+    assert "Unsupported query combination" in err
+    assert "test-token" not in err
+    assert (
+        out.index("Videos total")
+        < out.index("First video")
+        < out.index("Shorts total")
+        < out.index("First short")
+    )
+
+
+def test_unavailable_format_breakdown_keeps_original_ranking(send, capsys):
+    ranking = query(
+        "video views engagedViews estimatedMinutesWatched", ["a", 200, 190, 30]
+    )
+    send.side_effect = [
+        latest(),
+        total(),
+        rejected(),
+        rejected(),
+        rejected(),
+        ranking,
+        rejected(),
+        response({"items": [{"id": "a", "snippet": {"title": "Castle"}}]}),
+        response({}),
+    ]
+    cli.main(["analytics", "--days", "7", "--limit", "25"])
+    out, err = capsys.readouterr()
+    assert "Channel total 2,500" in " ".join(out.split())
+    assert "Unclassified Castle 200 190 0.50" in " ".join(out.split())
+    assert "Videos total" not in out and "Shorts total" not in out
+    assert "Format totals unavailable" in err and "filtered by video ID" in err
+    assert "test-token" not in err
+
+
+def test_rejected_core_query_names_the_request(send, capsys):
+    send.side_effect = [rejected()]
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["analytics", "--days", "7", "--limit", "25"])
+    assert exc.value.code == 1
+    _, err = capsys.readouterr()
+    assert "dimensions=day" in err and "HTTP 400" in err
+    assert "test-token" not in err
+    assert send.call_count == 1
+
+
 def test_reporting_denied_still_shows_channel_total(send, capsys):
     send.side_effect = [
         total(),

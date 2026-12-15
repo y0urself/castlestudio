@@ -18,6 +18,10 @@ class ReportError(Exception):
     """Report failure safe to display without exposing the API response."""
 
 
+class QueryRejected(ReportError):
+    """YouTube Analytics rejected a query with HTTP 400."""
+
+
 def access_error(response, api: str) -> ReportError:
     """Translate known Google errors without printing raw messages or metadata."""
     try:
@@ -80,6 +84,35 @@ def request(session: AuthorizedSession, url: str, *, params=None, body=None) -> 
 
     if response.status_code == 401:
         raise ReportError("Sign in again with 'castlestudio auth login'.")
+    if response.status_code == 400 and url == ANALYTICS:
+        # Only include query fields built by CastleStudio. Raw Google errors
+        # may contain account details, URLs and filter values.
+        fields = " ".join(
+            f"{key}={params[key]}"
+            for key in (
+                "dimensions",
+                "metrics",
+                "sort",
+                "maxResults",
+                "startDate",
+                "endDate",
+            )
+            if key in params
+        )
+        if "filters" in params:
+            fields += " (filtered by video ID)"
+        try:
+            message = response.json()["error"]["message"]
+        except (TypeError, KeyError, ValueError):
+            message = ""
+        hint = ""
+        if isinstance(message, str) and message.startswith(
+            "The query is not supported"
+        ):
+            hint = " Unsupported query combination."
+        raise QueryRejected(
+            f"YouTube Analytics API rejected {fields} (HTTP 400).{hint}"
+        )
     if response.status_code in (403, 429):
         api = {ANALYTICS: "Analytics", VIDEOS: "Data"}.get(url, "Reporting")
         raise access_error(response, api)
@@ -119,6 +152,7 @@ class Report:
     videos: dict[str, list[Stats]]
     video_types: dict[str, str]
     ranking_full: bool
+    warnings: list[str]
 
 
 def _query(session, period: Period, **options) -> list[dict]:
@@ -189,6 +223,69 @@ def _content_type(row: dict) -> str:
     return kind
 
 
+def _format_totals(session, period: Period, warnings: list[str]) -> dict[str, Stats]:
+    try:
+        rows = _query(session, period, dimensions="creatorContentType")
+        return {_content_type(row): _stats(row) for row in rows}
+    except QueryRejected as exc:
+        warnings.append(f"{exc} Retrying by day.")
+
+    try:
+        daily = _query(session, period, dimensions="day,creatorContentType")
+    except QueryRejected as exc:
+        warnings.append(f"{exc} Format totals unavailable.")
+        return {}
+    totals = {}
+    for row in daily:
+        kind = _content_type(row)
+        current = totals.get(kind, Stats(0, 0, 0))
+        value = _stats(row)
+        totals[kind] = Stats(
+            current.views + value.views,
+            current.engaged + value.engaged,
+            current.minutes + value.minutes,
+        )
+    return totals
+
+
+def _ranking(session, period: Period, warnings: list[str]) -> list[dict]:
+    options = {"sort": "-views", "maxResults": RANKING_SIZE}
+    try:
+        return _query(session, period, dimensions="video,creatorContentType", **options)
+    except QueryRejected as exc:
+        warnings.append(f"{exc} Requesting metrics and formats separately.")
+
+    rows = _query(session, period, dimensions="video", **options)
+    if not rows:
+        return []
+    # A multi-ID video filter allows grouping by video in a playback report.
+    # Request only views to avoid coupling the format lookup to other metrics.
+    ids = [_stats(row, by_video=True).video for row in rows]
+    try:
+        labels = _query(
+            session,
+            period,
+            metrics="views",
+            dimensions="video,creatorContentType"
+            if len(ids) > 1
+            else "creatorContentType",
+            filters="video==" + ",".join(ids),
+        )
+    except QueryRejected as exc:
+        warnings.append(f"{exc} Showing the combined ranking as unclassified.")
+        labels = []
+    types = {}
+    for label in labels:
+        key = label.get("video") if len(ids) > 1 else ids[0]
+        kind = _content_type(label)
+        if types.setdefault(key, kind) != kind:
+            types[key] = "UNSPECIFIED"
+    return [
+        {**row, "creatorContentType": types.get(row["video"], "UNSPECIFIED")}
+        for row in rows
+    ]
+
+
 def statistics(session, period: Period, limit: int) -> Report:
     # Both levels of totals include videos outside the ranking.
     channel = _query(session, period)
@@ -197,20 +294,12 @@ def statistics(session, period: Period, limit: int) -> Report:
     if len(channel) != 1:
         raise ReportError("Expected a single channel total.")
     total = _stats(channel[0])
-    totals = {
-        _content_type(row): _stats(row)
-        for row in _query(session, period, dimensions="creatorContentType")
-    }
+    warnings = []
+    totals = _format_totals(session, period, warnings)
 
     # creatorContentType is a dimension, not a filter. Apply the display
     # limit within each group and keep all IDs for impression weighting.
-    ranked = _query(
-        session,
-        period,
-        dimensions="video,creatorContentType",
-        sort="-views",
-        maxResults=RANKING_SIZE,
-    )
+    ranked = _ranking(session, period, warnings)
     videos = {}
     video_types = {}
     for row in ranked:
@@ -221,7 +310,9 @@ def statistics(session, period: Period, limit: int) -> Report:
         group = videos.setdefault(kind, [])
         if len(group) < limit:
             group.append(video)
-    return Report(total, totals, videos, video_types, len(ranked) == RANKING_SIZE)
+    return Report(
+        total, totals, videos, video_types, len(ranked) == RANKING_SIZE, warnings
+    )
 
 
 def video_titles(session, ids: list[str]) -> dict[str, str]:

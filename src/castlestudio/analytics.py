@@ -183,6 +183,10 @@ def run(args: argparse.Namespace, credentials) -> None:
         if args.type:
             kinds = [FILTERS[args.type]]
             if kinds[0] not in available:
+                if report.warnings:
+                    raise reports.ReportError(
+                        " ".join(report.warnings) + " Try again without --type."
+                    )
                 print(f"No analytics for {args.type} in this period.")
                 return
         else:
@@ -209,5 +213,7 @@ def run(args: argparse.Namespace, credentials) -> None:
                 ctr_error = "The Reach reports contain no thumbnail impressions."
 
     _table(period, report, kinds, titles, rates, new_rates, show_channel=not args.type)
+    for warning in report.warnings:
+        print(warning, file=sys.stderr)
     if ctr_error:
         print(f"Thumbnail CTR unavailable. {ctr_error}", file=sys.stderr)

@@ -22,6 +22,12 @@ to keep regular videos, Shorts, live streams and unclassified content separate.
 returns up to 200 rows across all formats, so some lists can be shorter.
 Separate queries supply channel and format totals for the full period.
 
+If Analytics rejects a format breakdown with HTTP 400, the CLI shows the
+rejected dimensions and metrics. It retries format totals by day and can
+look up content types separately from the video ranking. If YouTube still
+withholds the breakdown, the default view keeps the available metrics and
+lists unmatched items under **Unclassified**.
+
 If YouTube returns stats for an ID but no video title, look under **Title
 unavailable**. The link can lead to a [community image post](https://support.google.com/youtube/thread/446107479)
 with views in the Shorts feed. A missing title alone does not identify a post.
