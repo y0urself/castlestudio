@@ -65,10 +65,18 @@ provides the first three columns. They work without either CTR source.
    It also generates [about 30 days of history](https://developers.google.com/youtube/reporting/v1/reports)
    over the first few days.
 
+If `setup-ctr` returns HTTP 403, first check that the Reporting API is
+enabled in the project that issued your desktop client ID. Allow a few
+minutes for activation. Follow the CLI hint if Google reports missing
+OAuth permissions or a quota limit. Once the daily job is scheduled,
+run only `analytics` to read new files.
+
 CastleStudio downloads the latest revision of each daily file in memory.
-For a period with missing files, it reports coverage and leaves CTR blank.
-Try a shorter range or an earlier end date. YouTube retains regular reports
-for 60 days and historical files for 30 days.
+If the CTR column only shows dashes, read the message below the table.
+With incomplete coverage the CLI reports the number of available days
+and suggests a command for a continuous period when possible. It never
+changes your dates automatically. YouTube retains regular reports for
+60 days and historical files for 30 days.
 
 CTR is weighted by thumbnail impressions across the period. For example,
 100 impressions at 10% and 900 at 5% yield 5.50%. The channel calculation

@@ -18,6 +18,56 @@ class ReportError(Exception):
     """Report failure safe to display without exposing the API response."""
 
 
+def access_error(response, api: str) -> ReportError:
+    """Translate known Google errors without printing raw messages or metadata."""
+    try:
+        error = response.json()["error"]
+        reasons = {
+            entry["reason"]
+            for field in ("details", "errors")
+            for entry in error.get(field, [])
+            if isinstance(entry, dict) and isinstance(entry.get("reason"), str)
+        }
+    except (ValueError, KeyError, TypeError, AttributeError):
+        reasons = set()
+
+    prefix = f"HTTP {response.status_code}. YouTube {api} API."
+    if "SERVICE_DISABLED" in reasons:
+        service = {
+            "Reporting": "youtubereporting",
+            "Analytics": "youtubeanalytics",
+            "Data": "youtube",
+        }[api]
+        return ReportError(
+            f"{prefix} Enable this API in the Google Cloud project of your OAuth client "
+            f"at https://console.cloud.google.com/apis/library/{service}.googleapis.com "
+            "and retry in a few minutes."
+        )
+    if reasons & {"ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions"}:
+        return ReportError(
+            f"{prefix} Missing OAuth permission. Run 'uv run castlestudio auth login' "
+            "and grant both read permissions."
+        )
+    if response.status_code == 429 or reasons & {
+        "QUOTA_EXCEEDED",
+        "RATE_LIMIT_EXCEEDED",
+        "quotaExceeded",
+        "dailyLimitExceeded",
+        "rateLimitExceeded",
+        "userRateLimitExceeded",
+    }:
+        return ReportError(
+            f"{prefix} Quota or rate limit reached. Check the project quota and retry later."
+        )
+    if "accessNotConfigured" in reasons:
+        return ReportError(
+            f"{prefix} Check that the API is enabled in the Google Cloud project of your OAuth client."
+        )
+    return ReportError(
+        f"{prefix} Access denied. Check the OAuth project, permissions and quota."
+    )
+
+
 def request(session: AuthorizedSession, url: str, *, params=None, body=None) -> dict:
     """Only explicit setup requests supply a POST body."""
     try:
@@ -30,12 +80,9 @@ def request(session: AuthorizedSession, url: str, *, params=None, body=None) -> 
 
     if response.status_code == 401:
         raise ReportError("Sign in again with 'castlestudio auth login'.")
-    if response.status_code == 403:
+    if response.status_code in (403, 429):
         api = {ANALYTICS: "Analytics", VIDEOS: "Data"}.get(url, "Reporting")
-        raise ReportError(
-            f"HTTP 403. Check the YouTube {api} API in your OAuth project, "
-            "permissions and quota."
-        )
+        raise access_error(response, api)
     if response.status_code not in (200, 201):
         raise ReportError(f"YouTube request failed (HTTP {response.status_code}).")
     try:

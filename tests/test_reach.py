@@ -80,8 +80,27 @@ def test_format_rates_require_a_complete_join(kind):
 def test_no_partial_rates_when_files_are_missing():
     session = Mock()
     session.get.side_effect = [data(jobs=[JOB]), data(reports=[report(1, "day1")])]
-    with pytest.raises(ReportError, match="1/2 days"):
+    with pytest.raises(ReportError, match="1/2 days.*--days 1 --end 2026-01-01"):
         reach.thumbnail_ctr(session, DAYS, "percent", {})
+    assert session.get.call_count == 2
+
+
+def test_pending_job_shows_processing_time():
+    session = Mock()
+    session.get.side_effect = [data(jobs=[JOB]), data(reports=[])]
+    with pytest.raises(ReportError, match="0/2 days.*48 hours"):
+        reach.thumbnail_ctr(session, DAYS, "percent", {})
+
+
+def test_suggests_latest_complete_window_without_changing_requested_dates():
+    session = Mock()
+    session.get.side_effect = [
+        data(jobs=[JOB]),
+        data(reports=[report(d, str(d)) for d in (6, 4, 1, 3, 2)]),
+    ]
+    period = Period(date(2026, 1, 4), date(2026, 1, 6))
+    with pytest.raises(ReportError, match="2/3 days.*--days 3 --end 2026-01-04"):
+        reach.thumbnail_ctr(session, period, "percent", {})
     assert session.get.call_count == 2
 
 

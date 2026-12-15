@@ -3,14 +3,14 @@
 import csv
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from urllib.parse import quote
 
 from google.auth.exceptions import GoogleAuthError
 
-from castlestudio.reports import Period, ReportError, request
+from castlestudio.reports import Period, ReportError, access_error, request
 
 JOBS = "https://youtubereporting.googleapis.com/v1/jobs"
 REACH = "channel_reach_basic_a1"
@@ -74,14 +74,33 @@ def _downloads(session, job_id: str, period: Period) -> dict[date, str]:
     for report in _pages(session, url, "reports"):
         try:
             day = datetime.fromisoformat(report["startTime"]).date()
-            if not period.start <= day <= period.end:
+            if day > period.end:
                 continue
             created = datetime.fromisoformat(report["createTime"])
             if day not in newest or created > newest[day][0]:
                 newest[day] = (created, report["downloadUrl"])
         except (KeyError, ValueError, TypeError) as exc:
             raise ReportError("Invalid daily report metadata.") from exc
-    return {day: entry[1] for day, entry in newest.items()}
+    files = {day: entry[1] for day, entry in newest.items() if day >= period.start}
+    if len(files) != period.days:
+        hint = "The first files can take up to 48 hours."
+        if newest:
+            # Suggest the most recent complete window, or a shorter one
+            # without gaps. Never silently change the dates of the report.
+            best = streak = 0
+            for day in sorted(newest):
+                streak = streak + 1 if day - timedelta(days=1) in newest else 1
+                if streak >= best or streak >= period.days:
+                    best = streak
+                    end = day
+            hint = (
+                "For available dates, try 'uv run castlestudio analytics "
+                f"--days {min(best, period.days)} --end {end}'."
+            )
+        raise ReportError(
+            f"Reach reports cover {len(files)}/{period.days} days. {hint}"
+        )
+    return files
 
 
 def _daily_csv(session, url: str) -> csv.DictReader:
@@ -92,6 +111,8 @@ def _daily_csv(session, url: str) -> csv.DictReader:
         raise ReportError("Unexpected YouTube report URL.")
     try:
         response = session.get(url, timeout=30, allow_redirects=False)
+        if response.status_code in (403, 429):
+            raise access_error(response, "Reporting")
         if response.status_code != 200:
             raise ReportError(f"Reach download failed (HTTP {response.status_code}).")
         rows = csv.DictReader(
@@ -121,11 +142,6 @@ def thumbnail_ctr(
             "Run 'uv run castlestudio setup-ctr' to schedule Reach reports."
         )
     files = _downloads(session, job, period)
-    if len(files) != period.days:
-        raise ReportError(
-            f"Reach reports cover {len(files)}/{period.days} days. "
-            "Retry later or choose a shorter period."
-        )
     impressions = defaultdict(int)
     weighted = defaultdict(float)
     try:

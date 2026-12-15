@@ -196,12 +196,18 @@ def run(args: argparse.Namespace, credentials) -> None:
             titles = {key: f"https://www.youtube.com/watch?v={key}" for key in ids}
             print(f"Using video links. {exc}", file=sys.stderr)
 
+        ctr_error = None
         try:
             rates = reach.thumbnail_ctr(
                 session, period, args.ctr_unit, report.video_types
             )
         except reports.ReportError as exc:
             rates = reach.ThumbnailRates()
-            print(f"Thumbnail CTR unavailable. {exc}", file=sys.stderr)
+            ctr_error = str(exc)
+        else:
+            if not rates.by_video:
+                ctr_error = "The Reach reports contain no thumbnail impressions."
 
     _table(period, report, kinds, titles, rates, new_rates, show_channel=not args.type)
+    if ctr_error:
+        print(f"Thumbnail CTR unavailable. {ctr_error}", file=sys.stderr)

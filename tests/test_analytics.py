@@ -215,6 +215,17 @@ def test_reporting_denied_still_shows_channel_total(send, capsys):
     assert send.call_count == 4
 
 
+def test_missing_job_explains_ctr_after_table(send, capsys, monkeypatch):
+    import sys
+
+    monkeypatch.setattr(sys, "stderr", sys.stdout)
+    send.side_effect = [total(), formats(), top(), response({})]
+    cli.main(["analytics", "--end", "2025-03-09", "--channel-only"])
+    out = capsys.readouterr().out
+    assert out.index("Channel total") < out.index("Thumbnail CTR unavailable")
+    assert "uv run castlestudio setup-ctr" in out
+
+
 def test_unavailable_titles_fall_back_to_links(send, capsys):
     send.side_effect = [
         latest(),
@@ -293,6 +304,38 @@ def test_no_silent_end_date_truncation(send, monkeypatch):
         reports.report_period(
             AuthorizedSession(Credentials(token="test")), 28, date(2025, 3, 11)
         )
+
+
+@pytest.mark.parametrize(
+    ("field", "reason", "hint"),
+    [
+        ("details", "SERVICE_DISABLED", "library/youtubereporting.googleapis.com"),
+        ("details", "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "castlestudio auth login"),
+        ("errors", "accessNotConfigured", "API is enabled"),
+        ("errors", "quotaExceeded", "Quota or rate limit"),
+        ("details", "RATE_LIMIT_EXCEEDED", "Quota or rate limit"),
+        ("details", "test-token", "Access denied"),
+    ],
+)
+def test_setup_explains_known_errors_without_raw_response(
+    field, reason, hint, send, capsys
+):
+    send.return_value = response(
+        {
+            "error": {
+                "message": "test-token",
+                field: [{"reason": reason, "metadata": {"consumer": "test-token"}}],
+            }
+        },
+        403,
+    )
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["setup-ctr"])
+    assert exc.value.code == 1
+    _, err = capsys.readouterr()
+    assert "HTTP 403" in err and "YouTube Reporting API" in err and hint in err
+    assert "test-token" not in err
+    assert send.call_count == 1
 
 
 def test_setup_uses_explicit_post_only_once(send, capsys):
