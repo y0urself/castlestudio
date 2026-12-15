@@ -4,7 +4,19 @@ import argparse
 from importlib.metadata import version
 from pathlib import Path
 
-from castlestudio import auth
+from castlestudio import auth, channel
+
+
+def _print_channel(info: channel.Channel) -> None:
+    print(f"Channel: {info.title}")
+    print(f"Channel ID: {info.id}")
+    print(f"Views: {info.views:,}")
+    if info.subscribers is None:
+        print("Subscribers: unavailable")
+    else:
+        note = " (rounded down by YouTube)" if info.subscribers >= 1000 else ""
+        print(f"Subscribers: {info.subscribers:,}{note}")
+    print(f"Public videos: {info.public_videos:,}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -15,6 +27,12 @@ def main(argv: list[str] | None = None) -> None:
         "--version", action="version", version=f"%(prog)s {version('castlestudio')}"
     )
     commands = parser.add_subparsers(dest="command")
+    commands.add_parser(
+        "channel",
+        help="Show the signed-in channel and its statistics",
+        description="Fetch the channel name, ID, views, subscribers and public video "
+        "count using your saved YouTube login.",
+    )
     auth_parser = commands.add_parser("auth", help="Manage YouTube access")
     actions = auth_parser.add_subparsers(dest="action", required=True)
     login = actions.add_parser("login", help="Sign in with Google")
@@ -37,13 +55,15 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     try:
-        if args.action == "login":
+        if args.command == "channel":
+            _print_channel(channel.get_channel(auth.get_credentials()))
+        elif args.action == "login":
             auth.login(args.client_secrets, open_browser=not args.no_browser)
             print("Signed in. YouTube credentials saved.")
         elif args.action == "status":
             auth.get_credentials()
             print("YouTube credentials available.")
-    except auth.AuthError as exc:
+    except (auth.AuthError, channel.ChannelError) as exc:
         parser.exit(1, f"castlestudio: {exc}\n")
     except KeyboardInterrupt:
         parser.exit(130, "Cancelled.\n")

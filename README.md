@@ -1,8 +1,8 @@
 # CastleStudio
 
 CastleStudio is a Python CLI for exploring YouTube channel analytics.
-You can sign in to Google and check your credentials. Channel reports are
-planned for a later version.
+Sign in to see your channel name, ID, total views, subscribers and public
+video count.
 
 ## Getting started
 
@@ -60,6 +60,33 @@ It exits with code 1 if you need to sign in or a refresh fails.
 For external apps in Testing, Google [expires refresh tokens after seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
 To disconnect, [revoke access in Google](https://myaccount.google.com/connections)
 and delete the local token file.
+
+## Check your channel
+
+After signing in, run the following command to see which channel you authorized
+and fetch its current statistics.
+
+```sh
+uv run castlestudio channel
+```
+
+Example output with fictional data
+
+```text
+Channel: Example Builds
+Channel ID: UCexample
+Views: 1,234,567
+Subscribers: 12,300 (rounded down by YouTube)
+Public videos: 42
+```
+
+The command calls [channels.list](https://developers.google.com/youtube/data/reference/rest/v3/channels/list)
+with `mine=true` using your saved login. If you see the wrong channel, run
+`uv run castlestudio auth login` again and choose the intended channel.
+
+YouTube [rounds subscriber counts down to three significant figures](https://developers.google.com/youtube/data/reference/rest/v3/channels#statistics.subscriberCount).
+If YouTube omits the count, CastleStudio displays `unavailable`. Only public
+videos count towards the video total.
 
 ## Development
 
