@@ -14,8 +14,12 @@ concurrency:
 
 jobs:
   checks:
-    name: Python checks
-    runs-on: ubuntu-latest
+    name: Python checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,9 +36,11 @@ jobs:
         run: uv sync --locked
 
       - name: Check formatting
+        if: runner.os == 'Linux'
         run: uv run --no-sync ruff format --check .
 
       - name: Lint
+        if: runner.os == 'Linux'
         run: uv run --no-sync ruff check .
 
       - name: Run tests
