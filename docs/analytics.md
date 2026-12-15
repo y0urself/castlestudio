@@ -5,15 +5,27 @@ with `uv run castlestudio channel`. Use the same terminal for these commands.
 
 ```sh
 uv run castlestudio analytics --days 28
+uv run castlestudio analytics --type videos
+uv run castlestudio analytics --type shorts
 uv run castlestudio analytics --days 7 --limit 25
 uv run castlestudio analytics --days 28 --channel-only
 uv run castlestudio analytics --days 28 --end 2026-11-30
 ```
 
-By default, you get a channel total and the ten most viewed videos in the
-period. Use `--limit` to show 1 to 200 videos. The total comes from its own
-query, so changing the limit has no effect on it. If YouTube does not return
-a title, the table shows the video ID.
+The default view starts with the channel total. Videos and Shorts each have
+their own total and ranking by views. Use `--type videos` or `--type shorts`
+for a single format. Use `--channel-only` to hide individual items.
+
+CastleStudio uses YouTube's [creatorContentType](https://developers.google.com/youtube/analytics/dimensions#creatorContentType)
+to keep regular videos, Shorts, live streams and unclassified content separate.
+`--limit` applies to each format (default 10). YouTube's [top videos report](https://developers.google.com/youtube/analytics/channel_reports#top-videos)
+returns up to 200 rows across all formats, so some lists can be shorter.
+Separate queries supply channel and format totals for the full period.
+
+If YouTube returns stats for an ID but no video title, look under **Title
+unavailable**. The link can lead to a [community image post](https://support.google.com/youtube/thread/446107479)
+with views in the Shorts feed. A missing title alone does not identify a post.
+The row keeps its own metrics, even if the post links to another video.
 
 Dates are inclusive and use Pacific time. The CLI checks the last 28 completed
 days for the latest day YouTube reports for all three Analytics metrics. It
@@ -61,7 +73,12 @@ for 60 days and historical files for 30 days.
 CTR is weighted by thumbnail impressions across the period. For example,
 100 impressions at 10% and 900 at 5% yield 5.50%. The channel calculation
 includes videos outside the displayed ranking. A row with no impressions
-has no CTR.
+has no CTR. This metric measures thumbnail clicks, not swipes in the Shorts feed.
+
+Reach only supplies video IDs. CastleStudio matches them to Analytics content
+types before applying the display limit. If any impressions cannot be assigned
+unambiguously, the format totals show a dash for CTR. Channel and individual
+rates remain available.
 
 CastleStudio interprets Google's [thumbnail CTR field](https://developers.google.com/youtube/reporting/v1/reports/metrics)
 as a percentage by default (`5.5` means 5.5%). If your report encodes 5.5% as
@@ -101,5 +118,6 @@ exampleID02,3.8
 ```
 
 Rows match by video ID. The channel value requires an explicit `Total`,
-`Gesamt` or `Insgesamt` row. Missing IDs stay blank. The CLI reads this
-file locally and never uploads it.
+`Gesamt` or `Insgesamt` row. Missing IDs and format totals show a dash.
+The percentages alone cannot give an impression-weighted total for each
+format. The CLI reads this file locally and never uploads it.

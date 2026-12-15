@@ -1,4 +1,4 @@
-"""YouTube Analytics queries for a channel and its top videos."""
+"""YouTube Analytics queries for a channel and its content types."""
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -11,6 +11,7 @@ ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
 VIDEOS = "https://youtube.googleapis.com/youtube/v3/videos"
 METRICS = "views,engagedViews,estimatedMinutesWatched"
 PACIFIC = ZoneInfo("America/Los_Angeles")
+RANKING_SIZE = 200  # YouTube's top videos report covers all formats together.
 
 
 class ReportError(Exception):
@@ -62,6 +63,15 @@ class Stats:
     engaged: int
     minutes: int
     video: str | None = None
+
+
+@dataclass(frozen=True)
+class Report:
+    channel: Stats
+    totals: dict[str, Stats]
+    videos: dict[str, list[Stats]]
+    video_types: dict[str, str]
+    ranking_full: bool
 
 
 def _query(session, period: Period, **options) -> list[dict]:
@@ -125,20 +135,46 @@ def _stats(row: dict, *, by_video: bool = False) -> Stats:
         raise ReportError("Missing or invalid Analytics metrics.") from exc
 
 
-def statistics(session, period: Period, limit: int) -> list[Stats]:
-    # The channel total includes videos outside the ranking.
+def _content_type(row: dict) -> str:
+    kind = row.get("creatorContentType")
+    if not isinstance(kind, str) or not kind:
+        raise ReportError("Missing or invalid Analytics content type.")
+    return kind
+
+
+def statistics(session, period: Period, limit: int) -> Report:
+    # Both levels of totals include videos outside the ranking.
     channel = _query(session, period)
     if not channel:
         raise ReportError("No channel analytics for this period.")
     if len(channel) != 1:
         raise ReportError("Expected a single channel total.")
-    result = [_stats(channel[0])]
-    if limit:
-        videos = _query(
-            session, period, dimensions="video", sort="-views", maxResults=limit
-        )
-        result.extend(_stats(row, by_video=True) for row in videos)
-    return result
+    total = _stats(channel[0])
+    totals = {
+        _content_type(row): _stats(row)
+        for row in _query(session, period, dimensions="creatorContentType")
+    }
+
+    # creatorContentType is a dimension, not a filter. Apply the display
+    # limit within each group and keep all IDs for impression weighting.
+    ranked = _query(
+        session,
+        period,
+        dimensions="video,creatorContentType",
+        sort="-views",
+        maxResults=RANKING_SIZE,
+    )
+    videos = {}
+    video_types = {}
+    for row in ranked:
+        kind = _content_type(row)
+        video = _stats(row, by_video=True)
+        if video_types.setdefault(video.video, kind) != kind:
+            video_types[video.video] = "UNSPECIFIED"
+        group = videos.setdefault(kind, [])
+        if len(group) < limit:
+            group.append(video)
+    return Report(total, totals, videos, video_types, len(ranked) == RANKING_SIZE)
 
 
 def video_titles(session, ids: list[str]) -> dict[str, str]:

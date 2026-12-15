@@ -94,9 +94,11 @@ videos count towards the video total.
 uv run castlestudio analytics --days 28
 ```
 
-See channel totals and the top ten videos by views, including engaged views
-and watch hours. The [analytics guide](docs/analytics.md) covers date ranges,
-table size, thumbnail CTR setup and optional CSV data for new viewers.
+See your channel total, then compare regular videos and Shorts in separate
+sections with their own totals and top ten by views. Use `--type videos` or
+`--type shorts` to focus on one format. The [analytics guide](docs/analytics.md)
+covers engaged views, watch hours, thumbnail CTR and optional CSV data for
+new viewers.
 
 ## Development
 

@@ -46,19 +46,42 @@ def test_uses_latest_daily_file_and_weights_by_impressions():
         csv_file("20260101,a,10,100\n20260101,b,0,500\n"),
         csv_file("2026-01-02,a,5,900\n2026-01-02,,1,500\n2026-01-02,c,,0\n"),
     ]
-    rates = reach.thumbnail_ctr(session, DAYS, "percent")
-    assert rates == {"a": 5.5, "b": 0.0, None: 3.0}
+    rates = reach.thumbnail_ctr(
+        session, DAYS, "percent", {"a": "SHORTS", "b": "SHORTS"}
+    )
+    assert rates.by_video == {"a": 5.5, "b": 0.0, None: 3.0}
+    assert not rates.by_type  # The empty video ID has impressions.
     assert session.get.call_args_list[-2:] == [
         call(MEDIA + "corrected", timeout=30, allow_redirects=False),
         call(MEDIA + "day2", timeout=30, allow_redirects=False),
     ]
 
 
+@pytest.mark.parametrize("kind", ["SHORTS", "UNSPECIFIED", None])
+def test_format_rates_require_a_complete_join(kind):
+    session = Mock()
+    session.get.side_effect = [
+        data(jobs=[JOB]),
+        data(reports=[report(1, "day1"), report(2, "day2")]),
+        csv_file("20260101,a,10,100\n20260101,b,5,900\n"),
+        csv_file("20260102,c,2,1000\n"),
+    ]
+    mapping = {"a": "VIDEO_ON_DEMAND", "b": "VIDEO_ON_DEMAND"}
+    if kind:
+        mapping["c"] = kind
+    rates = reach.thumbnail_ctr(session, DAYS, "percent", mapping)
+    assert rates.by_video == {"a": 10, "b": 5, "c": 2, None: 3.75}
+    if kind == "SHORTS":
+        assert rates.by_type == {"VIDEO_ON_DEMAND": 5.5, "SHORTS": 2.0}
+    else:
+        assert not rates.by_type
+
+
 def test_no_partial_rates_when_files_are_missing():
     session = Mock()
     session.get.side_effect = [data(jobs=[JOB]), data(reports=[report(1, "day1")])]
     with pytest.raises(ReportError, match="1/2 days"):
-        reach.thumbnail_ctr(session, DAYS, "percent")
+        reach.thumbnail_ctr(session, DAYS, "percent", {})
     assert session.get.call_count == 2
 
 
@@ -70,7 +93,10 @@ def test_ratio_and_header_only_day():
         csv_file(""),
         csv_file("20260102,a,0.0625,16\n"),
     ]
-    assert reach.thumbnail_ctr(session, DAYS, "ratio") == {"a": 6.25, None: 6.25}
+    assert reach.thumbnail_ctr(session, DAYS, "ratio", {}).by_video == {
+        "a": 6.25,
+        None: 6.25,
+    }
 
 
 @pytest.mark.parametrize(
@@ -85,7 +111,7 @@ def test_malformed_reach_report(bad_row):
         csv_file(bad_row),
     ]
     with pytest.raises(ReportError, match="Invalid daily"):
-        reach.thumbnail_ctr(session, DAYS, "percent")
+        reach.thumbnail_ctr(session, DAYS, "percent", {})
 
 
 def test_does_not_send_credentials_to_unexpected_hosts():
@@ -100,7 +126,7 @@ def test_does_not_send_credentials_to_unexpected_hosts():
         ),
     ]
     with pytest.raises(ReportError, match="Unexpected"):
-        reach.thumbnail_ctr(session, DAYS, "percent")
+        reach.thumbnail_ctr(session, DAYS, "percent", {})
     assert session.get.call_count == 2
 
 

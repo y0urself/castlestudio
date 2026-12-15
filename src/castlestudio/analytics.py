@@ -13,13 +13,22 @@ from rich.text import Text
 
 from castlestudio import reach, reports
 
+FORMATS = {
+    "VIDEO_ON_DEMAND": "Videos",
+    "SHORTS": "Shorts",
+    "LIVE_STREAM": "Live streams",
+    "STORY": "Stories",
+    "UNSPECIFIED": "Unclassified",
+}
+FILTERS = {"videos": "VIDEO_ON_DEMAND", "shorts": "SHORTS"}
+
 
 def add_commands(commands) -> None:
     commands.add_parser(
         "setup-ctr",
         help="Create or reuse a daily YouTube Reporting API Reach job",
     )
-    parser = commands.add_parser("analytics", help="Show channel totals and top videos")
+    parser = commands.add_parser("analytics", help="Compare videos and Shorts")
     parser.add_argument(
         "--days", type=int, default=28, help="Number of days (default 28)"
     )
@@ -29,9 +38,15 @@ def add_commands(commands) -> None:
         metavar="YYYY-MM-DD",
         help="Last day in Pacific time (default latest available)",
     )
+    parser.add_argument(
+        "--type", choices=FILTERS, help="Show only the selected content type"
+    )
     size = parser.add_mutually_exclusive_group()
     size.add_argument(
-        "--limit", type=int, default=10, help="Top videos by views (1-200, default 10)"
+        "--limit",
+        type=int,
+        default=10,
+        help="Rows per content type by views (1-200, default 10)",
     )
     size.add_argument(
         "--channel-only", action="store_true", help="Hide individual videos"
@@ -54,7 +69,7 @@ def _percent(value: float | None) -> str:
     return "-" if value is None else f"{value:.2f}%"
 
 
-def _table(period, stats, titles, rates, new_rates) -> None:
+def _table(period, report, kinds, titles, rates, new_rates, *, show_channel) -> None:
     console = Console()
     duration = "day" if period.days == 1 else "days"
     narrow = console.width < 68
@@ -62,27 +77,26 @@ def _table(period, stats, titles, rates, new_rates) -> None:
         title=f"YouTube  |  {period.start} to {period.end}  |  {period.days} {duration} (PT)",
         title_justify="left",
         title_style="bold",
-        box=box.SIMPLE_HEAD,
+        box=box.HORIZONTALS,
         pad_edge=False,
         expand=True,
         show_header=not narrow,
     )
     columns = ("Views", "Engaged", "Watch h", "CTR", "New CTR")
-    table.add_column("Video", ratio=1, overflow="fold")
+    table.add_column("Content", ratio=1, overflow="fold")
     if not narrow:
         for column in columns:
             table.add_column(column, justify="right", no_wrap=True)
-    for row in stats:
-        key = row.video
-        title = "Channel total" if key is None else titles.get(key, key)
+
+    def add_row(row, title, ctr, new_ctr=None):
         # Video titles are untrusted text, not Rich markup.
         label = Text("".join(c for c in title if c.isprintable()))
         values = (
             f"{row.views:,}",
             f"{row.engaged:,}",
             f"{row.minutes / 60:,.2f}",
-            _percent(rates.get(key)),
-            _percent(new_rates.get(key)),
+            _percent(ctr),
+            _percent(new_ctr),
         )
         if narrow:
             table.add_row(label, style="bold cyan")
@@ -94,10 +108,52 @@ def _table(period, stats, titles, rates, new_rates) -> None:
             table.add_row(
                 label,
                 *values,
-                style="bold cyan" if key is None else None,
-                end_section=key is None,
+                style="bold cyan" if row.video is None else None,
+            )
+
+    if show_channel:
+        add_row(
+            report.channel,
+            "Channel total",
+            rates.by_video.get(None),
+            new_rates.get(None),
+        )
+    missing = []
+    for kind in kinds:
+        table.add_section()
+        name = FORMATS.get(kind, kind.replace("_", " ").capitalize())
+        if kind in report.totals:
+            add_row(report.totals[kind], f"{name} total", rates.by_type.get(kind))
+        else:
+            table.add_row(Text(name), style="bold cyan")
+        for row in report.videos.get(kind, []):
+            key = row.video
+            if key not in titles:
+                missing.append((name, row))
+                continue
+            add_row(row, titles[key], rates.by_video.get(key), new_rates.get(key))
+    if missing:
+        table.add_section()
+        table.add_row("Title unavailable", style="bold yellow")
+        for name, row in missing:
+            key = row.video
+            add_row(
+                row,
+                f"{name}  https://www.youtube.com/watch?v={key}",
+                rates.by_video.get(key),
+                new_rates.get(key),
             )
     console.print(table)
+    if report.ranking_full and any(report.videos.values()):
+        console.print(
+            "Rankings use YouTube's top 200 across all formats. Totals cover the full period.",
+            style="dim",
+        )
+    if rates.by_video and not rates.by_type:
+        console.print(
+            "No CTR by format. Some thumbnail impressions could not be assigned to a content type.",
+            style="dim",
+        )
     if new_rates:
         console.print(
             "New CTR from CSV. Check the new-viewer filter and dates in Studio.",
@@ -120,19 +176,32 @@ def run(args: argparse.Namespace, credentials) -> None:
             reach.new_viewer_ctr(args.new_viewers_csv) if args.new_viewers_csv else {}
         )
         period = reports.report_period(session, args.days, args.end)
-        stats = reports.statistics(
+        report = reports.statistics(
             session, period, 0 if args.channel_only else args.limit
         )
+        available = report.totals.keys() | report.videos.keys()
+        if args.type:
+            kinds = [FILTERS[args.type]]
+            if kinds[0] not in available:
+                print(f"No analytics for {args.type} in this period.")
+                return
+        else:
+            kinds = [k for k in FORMATS if k in available] + sorted(
+                available - FORMATS.keys()
+            )
+        ids = [row.video for kind in kinds for row in report.videos.get(kind, [])]
         try:
-            titles = reports.video_titles(session, [s.video for s in stats if s.video])
+            titles = reports.video_titles(session, ids)
         except reports.ReportError as exc:
-            titles = {}
-            print(f"Using video IDs. {exc}", file=sys.stderr)
+            titles = {key: f"https://www.youtube.com/watch?v={key}" for key in ids}
+            print(f"Using video links. {exc}", file=sys.stderr)
 
         try:
-            rates = reach.thumbnail_ctr(session, period, args.ctr_unit)
+            rates = reach.thumbnail_ctr(
+                session, period, args.ctr_unit, report.video_types
+            )
         except reports.ReportError as exc:
-            rates = {}
+            rates = reach.ThumbnailRates()
             print(f"Thumbnail CTR unavailable. {exc}", file=sys.stderr)
 
-    _table(period, stats, titles, rates, new_rates)
+    _table(period, report, kinds, titles, rates, new_rates, show_channel=not args.type)

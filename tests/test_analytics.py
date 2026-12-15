@@ -51,11 +51,19 @@ def total():
     return query("estimatedMinutesWatched views engagedViews", [135, 2500, 1490])
 
 
+def formats():
+    return query(
+        "creatorContentType views estimatedMinutesWatched engagedViews",
+        ["SHORTS", 1500, 35, 510],
+        ["VIDEO_ON_DEMAND", 1000, 100, 980],
+    )
+
+
 def top():
     return query(
-        "video views estimatedMinutesWatched engagedViews",
-        ["example", 200, 30, 180],
-        ["no-title", 15, 0, 0],
+        "video views creatorContentType estimatedMinutesWatched engagedViews",
+        ["example", 200, "VIDEO_ON_DEMAND", 30, 180],
+        ["no-title", 15, "SHORTS", 0, 0],
     )
 
 
@@ -65,6 +73,7 @@ def test_table_uses_separate_channel_total_and_matching_period(send, capsys, tmp
     send.side_effect = [
         latest(),
         total(),
+        formats(),
         top(),
         response({"items": [{"id": "example", "snippet": {"title": "[red]Castle"}}]}),
         response({}),
@@ -78,43 +87,147 @@ def test_table_uses_separate_channel_total_and_matching_period(send, capsys, tmp
         for r in calls
     )
     queries = [parse_qs(urlsplit(r.url).query) for r in calls]
-    for q in queries[:3]:
+    for q in queries[:4]:
         assert q["ids"] == ["channel==MINE"]
         assert q["metrics"] == ["views,engagedViews,estimatedMinutesWatched"]
     assert queries[0]["dimensions"] == ["day"]
-    for q in queries[1:3]:
+    for q in queries[1:4]:
         assert q["startDate"] == ["2025-02-11"]
         assert q["endDate"] == ["2025-03-10"]
     assert "dimensions" not in queries[1]
-    assert queries[2]["dimensions"] == ["video"]
-    assert queries[2]["maxResults"] == ["2"]
-    assert queries[2]["sort"] == ["-views"]
-    assert queries[3]["id"] == ["example,no-title"]
+    assert queries[2]["dimensions"] == ["creatorContentType"]
+    assert queries[3]["dimensions"] == ["video,creatorContentType"]
+    assert queries[3]["maxResults"] == ["200"]
+    assert queries[3]["sort"] == ["-views"]
+    assert queries[4]["id"] == ["example,no-title"]
     out, err = capsys.readouterr()
     assert "setup-ctr" in err
     text = " ".join(out.split())
     assert "Channel total 2,500 1,490 2.25 - 2.40%" in text
     assert "[red]Castle 200 180 0.50 - 3.80%" in text
-    assert "no-title 15 0 0.00 - -" in text
+    assert "Videos total 1,000 980 1.67 - -" in text
+    assert "Shorts total 1,500 510 0.58 - -" in text
+    assert (
+        "Title unavailable Shorts https://www.youtube.com/watch?v=no-title 15 0 0.00 - -"
+        in text
+    )
     assert "test-token" not in out + err
 
 
+def test_limit_and_ctr_are_independent_per_format(send, capsys, monkeypatch):
+    ranked = query(
+        "video creatorContentType views engagedViews estimatedMinutesWatched",
+        ["s1", "SHORTS", 500, 300, 20],
+        ["s2", "SHORTS", 400, 180, 10],
+        ["v1", "VIDEO_ON_DEMAND", 200, 190, 65],
+        ["v2", "VIDEO_ON_DEMAND", 150, 100, 30],
+    )
+    titles = response(
+        {
+            "items": [
+                {"id": "s1", "snippet": {"title": "First short"}},
+                {"id": "v1", "snippet": {"title": "First video"}},
+            ]
+        }
+    )
+    send.side_effect = [latest(), total(), formats(), ranked, titles]
+    rates = Mock(
+        return_value=reach.ThumbnailRates(
+            {None: 5, "s1": 7, "v1": 2}, {"SHORTS": 6, "VIDEO_ON_DEMAND": 4}
+        )
+    )
+    monkeypatch.setattr(reach, "thumbnail_ctr", rates)
+    cli.main(["analytics", "--limit", "1"])
+    assert parse_qs(urlsplit(send.call_args.args[0].url).query)["id"] == ["v1,s1"]
+    assert rates.call_args.args[-1] == {
+        "s1": "SHORTS",
+        "s2": "SHORTS",
+        "v1": "VIDEO_ON_DEMAND",
+        "v2": "VIDEO_ON_DEMAND",
+    }
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Channel total 2,500 1,490 2.25 5.00%" in out
+    assert "Videos total 1,000 980 1.67 4.00% - First video 200 190 1.08 2.00%" in out
+    assert "Shorts total 1,500 510 0.58 6.00% - First short 500 300 0.33 7.00%" in out
+
+
+@pytest.mark.parametrize(
+    ("choice", "key", "label", "hidden"),
+    [
+        ("shorts", "no-title", "Shorts total", "Videos total"),
+        ("videos", "example", "Videos total", "Shorts total"),
+    ],
+)
+def test_select_format(choice, key, label, hidden, send, capsys):
+    title = response({"items": [{"id": key, "snippet": {"title": "Selected"}}]})
+    send.side_effect = [latest(), total(), formats(), top(), title, response({})]
+    cli.main(["analytics", "--type", choice])
+    out = capsys.readouterr().out
+    query = parse_qs(urlsplit(send.call_args_list[4].args[0].url).query)
+    assert query["id"] == [key]
+    assert label in out and "Selected" in out
+    assert hidden not in out and "Channel total" not in out
+
+
+def test_unclassified_and_live_content_stay_separate(send, capsys):
+    groups = query(
+        "creatorContentType views engagedViews estimatedMinutesWatched",
+        ["UNSPECIFIED", 50, 20, 6],
+        ["LIVE_STREAM", 300, 295, 900],
+    )
+    ranked = query(
+        "video creatorContentType views engagedViews estimatedMinutesWatched",
+        ["live", "LIVE_STREAM", 300, 295, 900],
+        ["unknown", "UNSPECIFIED", 50, 20, 6],
+    )
+    title = response({"items": [{"id": "live", "snippet": {"title": "Live build"}}]})
+    send.side_effect = [latest(), total(), groups, ranked, title, response({})]
+    cli.main(["analytics"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Videos total" not in out and "Shorts total" not in out
+    assert "Live streams total 300 295 15.00 - - Live build" in out
+    assert "Unclassified total 50 20 0.10" in out
+    assert (
+        "Title unavailable Unclassified" in out and "watch?v=unknown 50 20 0.10" in out
+    )
+
+
+def test_absent_format_does_not_invent_zeroes(send, capsys):
+    send.side_effect = [latest(), total(), query("creatorContentType"), query("video")]
+    cli.main(["analytics", "--type", "shorts"])
+    assert "No analytics for shorts" in capsys.readouterr().out
+
+
 def test_reporting_denied_still_shows_channel_total(send, capsys):
-    send.side_effect = [total(), response({"error": "test-token"}, 403)]
+    send.side_effect = [
+        total(),
+        formats(),
+        top(),
+        response({"error": "test-token"}, 403),
+    ]
     cli.main(["analytics", "--end", "2025-03-09", "--days", "1", "--channel-only"])
     out, err = capsys.readouterr()
     assert "2025-03-09 to 2025-03-09" in out
     assert "2,500" in out
     assert "Reporting API" in err and "test-token" not in err
-    assert send.call_count == 2
+    assert "Videos total" in out and "Shorts total" in out
+    assert "example" not in out
+    assert send.call_count == 4
 
 
-def test_unavailable_titles_fall_back_to_ids(send, capsys):
-    send.side_effect = [latest(), total(), top(), response({}, 403), response({})]
+def test_unavailable_titles_fall_back_to_links(send, capsys):
+    send.side_effect = [
+        latest(),
+        total(),
+        formats(),
+        top(),
+        response({}, 403),
+        response({}),
+    ]
     cli.main(["analytics"])
     out, err = capsys.readouterr()
-    assert "example" in out and "no-title" in out
-    assert "Using video IDs" in err
+    assert "watch?v=example" in out and "watch?v=no-title" in out
+    assert "Using video links" in err
 
 
 def test_titles_are_batched():
@@ -134,6 +247,7 @@ def test_titles_are_batched():
         ["--days", "-2"],
         ["--limit", "201"],
         ["--channel-only", "--limit", "2"],
+        ["--type", "invalid"],
         ["--end", "not-a-date"],
     ],
 )
@@ -150,6 +264,7 @@ def test_bad_options_do_not_call_google(args, send):
         ([response({"columnHeaders": []})], "no recent daily"),
         ([latest(), response({"columnHeaders": []})], "No channel analytics"),
         ([latest(), query("views", [0])], "invalid Analytics metrics"),
+        ([latest(), total(), total()], "invalid Analytics content type"),
         ([response({"error": "test-token"}, 403)], "YouTube Analytics API"),
         ([response({}, 401)], "auth login"),
         ([TimeoutError("test-token")], "Cannot reach YouTube"),
@@ -218,6 +333,8 @@ def test_narrow_output_and_reach_when_available(send, capsys, monkeypatch):
     url = "https://youtubereporting.googleapis.com/v1/media/example"
     send.side_effect = [
         total(),
+        formats(),
+        top(),
         response({"jobs": [{"reportTypeId": reach.REACH, "id": "test"}]}),
         response(
             {
@@ -234,11 +351,11 @@ def test_narrow_output_and_reach_when_available(send, capsys, monkeypatch):
             status_code=200,
             content=(
                 b"date,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr\n"
-                b"20250309,video,200,6.5\n"
+                b"20250309,example,200,6.5\n"
             ),
         ),
     ]
     cli.main(["analytics", "--end", "2025-03-09", "--days", "1", "--channel-only"])
     out, err = capsys.readouterr()
     assert not err
-    assert "Channel total" in out and "6.50%" in out and "2,500" in out
+    assert "Channel total" in out and out.count("6.50%") == 2 and "2,500" in out
