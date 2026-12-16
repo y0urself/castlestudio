@@ -100,6 +100,37 @@ sections with their own totals and top ten by views. Use `--type videos` or
 covers engaged views, watch hours, thumbnail CTR and optional CSV data for
 new viewers.
 
+## Open the dashboard
+
+Try both skins offline with fictional data. This requires no Google account.
+
+```sh
+uv run castlestudio dashboard --demo
+```
+
+After signing in, run `uv run castlestudio dashboard` for your channel.
+The dashboard opens in your browser and listens only on `127.0.0.1`.
+Google credentials stay in Python. Use `--no-browser` to open the printed
+URL yourself. Keep the terminal open and press Ctrl+C to stop the server.
+
+Switch between **Castle** and **Standard** in the header, or start with
+`--skin standard`. Choose 7, 28 or 90 days. The cards compare the channel
+with the preceding period of equal length. Missing days leave gaps in the
+chart. Filter the table by format to see its totals, then sort by any column
+or search by title. The table covers the top 200 items across formats.
+
+Changing the period or refreshing fetches new data. Switching skins, sorting
+and filtering work locally. The dashboard reads existing Reach reports for
+thumbnail CTR. See the [analytics guide](docs/analytics.md) for setup and
+`--ctr-unit`. A dash means a value is unavailable.
+
+For **New CTR**, export a Studio table filtered to new viewers and specify
+its exact date range. This locks the range selector for the session.
+
+```sh
+uv run castlestudio dashboard --days 28 --end 2026-04-28 --new-viewers-csv new-viewers.csv
+```
+
 ## Development
 
 Run the same checks as CI. Tests use temporary credentials and require no

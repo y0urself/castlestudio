@@ -4,7 +4,7 @@ import argparse
 from importlib.metadata import version
 from pathlib import Path
 
-from castlestudio import analytics, auth, channel, reports
+from castlestudio import analytics, auth, channel, dashboard, reports
 
 
 def _print_channel(info: channel.Channel) -> None:
@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     commands = parser.add_subparsers(dest="command")
     analytics.add_commands(commands)
+    dashboard.add_command(commands)
     commands.add_parser(
         "channel",
         help="Show the signed-in channel and its statistics",
@@ -61,7 +62,9 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("--limit must be between 1 and 200")
 
     try:
-        if args.command in ("analytics", "setup-ctr"):
+        if args.command == "dashboard":
+            dashboard.run(args)
+        elif args.command in ("analytics", "setup-ctr"):
             analytics.run(args, auth.get_credentials())
         elif args.command == "channel":
             _print_channel(channel.get_channel(auth.get_credentials()))

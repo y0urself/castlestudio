@@ -170,6 +170,34 @@ def _table(period, report, kinds, titles, rates, new_rates, *, show_channel) -> 
         )
 
 
+def details(session, period, report, kinds, ctr_unit):
+    """Enrich both views with optional titles and impression-weighted CTR."""
+    # Community posts have Analytics IDs, but videos.list has no title for them.
+    ids = [
+        row.video
+        for kind in kinds
+        if kind != "POSTS"
+        for row in report.videos.get(kind, [])
+    ]
+    try:
+        titles = reports.video_titles(session, ids)
+    except reports.ReportError as exc:
+        titles = {key: f"https://www.youtube.com/watch?v={key}" for key in ids}
+        report.warnings.append(f"Using video links. {exc}")
+
+    ctr_error = None
+    try:
+        rates = reach.thumbnail_ctr(session, period, ctr_unit, report.video_types)
+    except reports.ReportError as exc:
+        rates = reach.ThumbnailRates()
+        ctr_error = str(exc)
+    else:
+        if not rates.by_video:
+            ctr_error = "The Reach reports contain no thumbnail impressions."
+
+    return titles, rates, ctr_error
+
+
 def run(args: argparse.Namespace, credentials) -> None:
     with AuthorizedSession(credentials, max_refresh_attempts=0) as session:
         if args.command == "setup-ctr":
@@ -197,30 +225,9 @@ def run(args: argparse.Namespace, credentials) -> None:
             kinds = [k for k in FORMATS if k in available] + sorted(
                 available - FORMATS.keys()
             )
-        # Community posts have Analytics IDs, but videos.list has no title for them.
-        ids = [
-            row.video
-            for kind in kinds
-            if kind != "POSTS"
-            for row in report.videos.get(kind, [])
-        ]
-        try:
-            titles = reports.video_titles(session, ids)
-        except reports.ReportError as exc:
-            titles = {key: f"https://www.youtube.com/watch?v={key}" for key in ids}
-            print(f"Using video links. {exc}", file=sys.stderr)
-
-        ctr_error = None
-        try:
-            rates = reach.thumbnail_ctr(
-                session, period, args.ctr_unit, report.video_types
-            )
-        except reports.ReportError as exc:
-            rates = reach.ThumbnailRates()
-            ctr_error = str(exc)
-        else:
-            if not rates.by_video:
-                ctr_error = "The Reach reports contain no thumbnail impressions."
+        titles, rates, ctr_error = details(
+            session, period, report, kinds, args.ctr_unit
+        )
 
     _table(period, report, kinds, titles, rates, new_rates, show_channel=not args.type)
     for warning in report.warnings:
