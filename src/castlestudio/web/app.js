@@ -3,6 +3,13 @@ const demo = typeof sampleReport === "function";
 const dayMS = 86400000;
 const periodButtons = document.querySelectorAll("button[data-period]");
 let period = String(config.days);
+let customRange = config.start ? { start: config.start, end: config.end } : null;
+function dayCount(start, end) {
+  return (Date.parse(end) - Date.parse(start)) / dayMS + 1;
+}
+function duration(n) {
+  return n === 1 ? "1 day" : n + " days";
+}
 const overview = {
   title: "Title · details",
   views: "Views",
@@ -185,7 +192,7 @@ function drawCards() {
             (pct > 0 ? "↑ " : pct < 0 ? "↓ " : "") + Math.abs(pct).toFixed(1) + "%",
             pct < 0 ? "negative" : "",
           ),
-          `vs prior ${days} days`,
+          `vs prior ${duration(days)}`,
         );
       } else {
         detail.textContent = period === "lifetime" ? "Since channel creation" : "No prior comparison";
@@ -503,7 +510,7 @@ $("searchTitles").oninput = () => {
 
 function display(report) {
   data = report;
-  days = (Date.parse(data.end) - Date.parse(data.start)) / dayMS + 1;
+  days = dayCount(data.start, data.end);
   dates = Array.from({ length: days }, (_, i) =>
     new Date(Date.parse(data.start) + dayMS * i).toISOString().slice(0, 10),
   );
@@ -516,7 +523,12 @@ function display(report) {
   );
   if (!types.has(currentType)) currentType = "";
   pageIndex = 0;
-  $("topPeriod").textContent = period === "lifetime" ? "Lifetime" : "Last " + days + " days";
+  $("topPeriod").textContent =
+    period === "lifetime"
+      ? "Lifetime"
+      : period === "custom"
+        ? "Custom · " + duration(days)
+        : "Last " + duration(days);
   $("dates").textContent =
     days === 1
       ? dateLabel(data.start, true)
@@ -558,9 +570,11 @@ async function load() {
   $("status").hidden = false;
   $("status").textContent = "Loading analytics and daily Reach reports…";
   try {
-    if (demo) display(sampleReport(period));
+    const range = period === "custom" ? customRange : null;
+    if (demo) display(sampleReport(period, range));
     else {
-      display(await fetchReport(period + ".json"));
+      const query = range ? "?" + new URLSearchParams(range) : "";
+      display(await fetchReport(period + ".json" + query));
     }
   } catch (error) {
     $("status").hidden = false;
@@ -578,8 +592,46 @@ async function load() {
     $("refresh").disabled = false;
   }
 }
+const startInput = $("rangeStart");
+const endInput = $("rangeEnd");
+function validateRange() {
+  const count = dayCount(startInput.value, endInput.value);
+  endInput.setCustomValidity(count < 1 ? "Choose an end date on or after the start date." : "");
+  $("rangeCount").textContent =
+    startInput.validity.valid && endInput.validity.valid ? duration(count) : "";
+}
+function chooseRange() {
+  const current = customRange || data;
+  for (const input of [startInput, endInput]) {
+    input.max = demo ? demoEnd : config.maxDate;
+    if (demo) input.min = demoStart;
+  }
+  startInput.value = current?.start || "";
+  endInput.value = current?.end || "";
+  validateRange();
+  $("customRange").showModal();
+}
+$("rangeForm").oninput = validateRange;
+$("cancelRange").onclick = () => $("customRange").close();
+$("rangeForm").onsubmit = (event) => {
+  event.preventDefault();
+  const start = startInput.value;
+  const end = endInput.value;
+  $("customRange").close();
+  if (
+    period === "custom" &&
+    !$("report").hidden &&
+    start === customRange.start &&
+    end === customRange.end
+  )
+    return;
+  customRange = { start, end };
+  period = "custom";
+  load();
+};
 for (const button of periodButtons) {
   button.onclick = () => {
+    if (button.dataset.period === "custom") return chooseRange();
     if (period === button.dataset.period) return;
     period = button.dataset.period;
     load();

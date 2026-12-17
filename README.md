@@ -103,9 +103,18 @@ Changing the appearance preserves filters and does not fetch another report.
 When browser storage is available, both choices survive a reload at the same
 address. Each server launch uses a new local URL.
 
-Choose **7 days**, **28 days**, **90 days** or **Lifetime**. The same dates
+Choose **7 days**, **28 days**, **90 days**, **Lifetime** or **Custom**. The same dates
 apply to the cards, chart, Top content and video details. Fixed windows
-compare against the preceding period of equal length.
+and custom ranges compare against the preceding period of equal length.
+
+Choose **Custom**, enter **From** and **To**, then select **Apply**. Both
+dates are included and use Pacific time. Pick the same date twice for
+a single day. You can also start with an exact range from the terminal.
+
+```sh
+uv run castlestudio dashboard --start 2026-12-01 --end 2026-12-10
+uv run castlestudio analytics --start 2026-12-01 --end 2026-12-10
+```
 
 `uv run castlestudio dashboard --lifetime` starts at channel creation
 (Pacific time) and ends on the latest available reporting day or `--end`.

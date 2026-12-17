@@ -18,6 +18,7 @@ from castlestudio import auth, channel, cli, dashboard, reach, reports
 def options():
     return Namespace(
         days=7,
+        start=None,
         end=date(2024, 1, 7),
         new_viewers_csv=None,
         ctr_unit="ratio",
@@ -110,6 +111,10 @@ def test_export_locks_range(options, tmp_path):
         ["--demo", "--new-viewers-csv", "test.csv"],
         ["--new-viewers-csv", "test.csv"],
         ["--days", "8"],
+        ["--start", "2024-01-01"],
+        ["--start", "2024-01-07", "--end", "2024-01-01"],
+        ["--start", "2024-01-01", "--end", "2024-01-07", "--lifetime"],
+        ["--start", "2024-01-01", "--end", "2024-01-07", "--days", "7"],
         ["--days", "7", "--lifetime"],
         ["--mode", "invalid"],
     ],
@@ -156,6 +161,68 @@ def fake_channel(monkeypatch):
     )
     monkeypatch.setattr(reports, "statistics", lambda *args: report)
     return report
+
+
+def test_custom_ranges(options, monkeypatch):
+    calls = []
+
+    def fetch(days, args, *, end=None):
+        calls.append((days, end))
+        return {"start": "2024-02-29", "end": "2024-02-29", "items": []}
+
+    monkeypatch.setattr(dashboard, "load_report", fetch)
+    headers = {"X-CastleStudio": "dashboard"}
+    url = "custom.json?start=2024-02-29&end="
+    with serve(options) as request:
+        assert request(url + "2024-03-01")[0] == 403
+        assert request(url + "2024-02-30", **headers)[0] == 400
+        assert request(url + "2024-02-28", **headers)[0] == 400
+        assert request(url + "9999-12-31", **headers)[0] == 400
+        assert request(url + "2024-03-01&end=2024-03-02", **headers)[0] == 404
+        assert not calls
+        status, body = request(url + "2024-02-29", **headers)
+        assert status == 200
+        old = json.loads(body)["detailPath"]
+        assert request(url + "2024-03-03", **headers)[0] == 200
+        assert request(old + "sources.json", **headers)[0] == 404
+        assert calls == [(1, date(2024, 2, 29)), (4, date(2024, 3, 3))]
+
+
+def test_custom_export_lock(monkeypatch, options):
+    commands = []
+    monkeypatch.setattr(dashboard, "run", commands.append)
+    cli.main(
+        [
+            "dashboard",
+            "--start",
+            "2024-01-02",
+            "--end",
+            "2024-01-05",
+            "--new-viewers-csv",
+            "test.csv",
+        ]
+    )
+    custom = commands[0]
+    assert custom.days == 4
+    monkeypatch.setattr(
+        dashboard,
+        "load_report",
+        lambda *args, **kwargs: {
+            "start": "2024-01-02",
+            "end": "2024-01-05",
+            "items": [],
+        },
+    )
+    headers = {"X-CastleStudio": "dashboard"}
+    url = "custom.json?start=2024-01-02&end=2024-01-05"
+    with serve(custom) as request:
+        assert '"days": "custom"' in request()[1]
+        assert request(url, **headers)[0] == 200
+        assert request(url.replace("01-05", "01-06"), **headers)[0] == 404
+        assert request("28.json", **headers)[0] == 404
+    options.new_viewers_csv = custom.new_viewers_csv
+    with serve(options) as request:
+        assert request(url, **headers)[0] == 404
 
 
 def test_lifetime_uses_pacific_dates_without_comparison(

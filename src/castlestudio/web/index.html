@@ -99,6 +99,7 @@
           <button data-period="28">28 days</button>
           <button data-period="90">90 days</button>
           <button data-period="lifetime">Lifetime</button>
+          <button data-period="custom" aria-haspopup="dialog" aria-controls="customRange">Custom</button>
         </div>
         <div class="rangeDates">
           <svg aria-hidden="true"><use href="#date"/></svg>
@@ -108,6 +109,21 @@
       </div>
     </div>
   </section>
+  <dialog id="customRange" aria-labelledby="rangeTitle" aria-describedby="rangeHint">
+    <form id="rangeForm">
+      <h2 id="rangeTitle">Custom date range</h2>
+      <p id="rangeHint">Both dates are included. YouTube uses Pacific time.</p>
+      <div class="dateFields">
+        <label>From<input type="date" id="rangeStart" required autofocus></label>
+        <label>To<input type="date" id="rangeEnd" required></label>
+      </div>
+      <div class="rangeActions">
+        <span id="rangeCount" aria-live="polite"></span>
+        <button type="button" id="cancelRange">Cancel</button>
+        <button type="submit">Apply</button>
+      </div>
+    </form>
+  </dialog>
   <main class="wrap">
     <div id="status" role="status">Loading channel data…</div>
     <div id="report" hidden>

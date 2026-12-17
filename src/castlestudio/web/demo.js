@@ -1,9 +1,16 @@
 // Fictional data only. This file is omitted from the live dashboard.
-function sampleReport(period) {
+const demoStart = "2025-10-31";
+const demoEnd = "2026-12-14";
+function sampleReport(period, range) {
   const lifetime = period === "lifetime";
-  const days = lifetime ? 410 : Number(period);
-  const end = Date.UTC(2026, 11, 14);
-  const iso = (i) => new Date(end - (days - i - 1) * 86400000).toISOString().slice(0, 10);
+  const days = range
+    ? dayCount(range.start, range.end)
+    : lifetime
+      ? dayCount(demoStart, demoEnd)
+      : Number(period);
+  const end = Date.parse(range?.end || demoEnd);
+  const offset = (Date.parse(demoEnd) - end) / dayMS;
+  const iso = (i) => new Date(end - (days - i - 1) * dayMS).toISOString().slice(0, 10);
   const names = { VIDEO_ON_DEMAND: "Videos", SHORTS: "Shorts", POSTS: "Posts" };
   const pattern = [
     835, 1098, 976, 1160, 1490, 1120, 867, 917, 1310, 1480, 1360, 1694, 1450, 1144, 939, 1250, 1620,
@@ -12,7 +19,7 @@ function sampleReport(period) {
   const daily = {};
   const total = { views: 0, engaged: 0, hours: 0, ctr: 5.84, newCtr: 4.26 };
   for (let i = 0; i < days; i++) {
-    const n = 90 - days + i;
+    const n = 90 - days + i - offset;
     const views =
       n >= 62
         ? pattern[n - 62]
