@@ -126,10 +126,18 @@ def _daily_csv(session, url: str) -> csv.DictReader:
 
 
 @dataclass(frozen=True)
+class CtrSample:
+    day: date
+    raw: str
+    percent: float
+
+
+@dataclass(frozen=True)
 class ThumbnailRates:
     # None is the channel total, just as in the Studio CSV.
     by_video: dict[str | None, float] = field(default_factory=dict)
     by_type: dict[str, float] = field(default_factory=dict)
+    sample: CtrSample | None = None
 
 
 def thumbnail_ctr(
@@ -144,6 +152,7 @@ def thumbnail_ctr(
     files = _downloads(session, job, period)
     impressions = defaultdict(int)
     weighted = defaultdict(float)
+    sample = None
     try:
         for day, url in files.items():
             for row in _daily_csv(session, url):
@@ -155,6 +164,10 @@ def thumbnail_ctr(
                 rate = float(row[CTR]) * (100 if unit == "ratio" else 1)
                 if count < 0 or not 0 <= rate <= 100:
                     raise ValueError
+                # Prefer a sample that shows fractional percentage points.
+                # Rounding here only selects the example, never the weighted CTR.
+                if sample is None or (rate and round(sample.percent, 2).is_integer()):
+                    sample = CtrSample(day, row[CTR], rate)
                 # Empty video IDs still count towards the channel total.
                 for key in (None, row["video_id"]) if row["video_id"] else (None,):
                     impressions[key] += count
@@ -173,12 +186,12 @@ def thumbnail_ctr(
             continue
         kind = video_types.get(video)
         if not kind or kind == "UNSPECIFIED":
-            return ThumbnailRates(rates)
+            return ThumbnailRates(rates, sample=sample)
         counts[kind] += count
         sums[kind] += weighted[video]
     if sum(counts.values()) != impressions.get(None, 0):
-        return ThumbnailRates(rates)
-    return ThumbnailRates(rates, {k: sums[k] / n for k, n in counts.items()})
+        return ThumbnailRates(rates, sample=sample)
+    return ThumbnailRates(rates, {k: sums[k] / n for k, n in counts.items()}, sample)
 
 
 def new_viewer_ctr(path: Path) -> dict[str | None, float]:

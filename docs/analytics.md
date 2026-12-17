@@ -95,9 +95,15 @@ unambiguously, the format totals show a dash for CTR. Channel and individual
 rates remain available.
 
 CastleStudio interprets Google's [thumbnail CTR field](https://developers.google.com/youtube/reporting/v1/reports/metrics)
-as a percentage by default (`5.5` means 5.5%). If your report encodes 5.5% as
-`0.055`, pass `--ctr-unit ratio`. Compare the first result with the same
-period in Studio. This setting only applies to the Reporting API.
+as a ratio by default. For example, `0.0526` means 5.26%. CastleStudio weights
+the unrounded percentages by impressions and displays two decimal places.
+If the file already uses percentage points (`5.26` for 5.26%), pass
+`--ctr-unit percent`. This setting never changes a Studio export.
+
+Run `uv run castlestudio analytics --show-raw-ctr` to check one original
+daily CSV value alongside its conversion. This sample comes from a single
+row before aggregation, so it can differ from the period total. The command
+uses the same Reach downloads and prints no credentials or download URLs.
 
 ## Import CTR for new viewers
 

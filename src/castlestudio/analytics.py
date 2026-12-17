@@ -58,11 +58,20 @@ def add_commands(commands) -> None:
         metavar="FILE",
         help="Studio table already filtered to new viewers for the same dates",
     )
+    add_ctr_unit(parser)
+    parser.add_argument(
+        "--show-raw-ctr",
+        action="store_true",
+        help="Show one daily Reach CSV value before averaging and its percentage",
+    )
+
+
+def add_ctr_unit(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--ctr-unit",
-        choices=("percent", "ratio"),
-        default="percent",
-        help="Unit of the raw Reach CSV values (default percent)",
+        choices=("ratio", "percent"),
+        default="ratio",
+        help="Raw Reach CTR unit for 5%%: 0.05 (ratio, default) or 5 (percent)",
     )
 
 
@@ -223,6 +232,12 @@ def run(args: argparse.Namespace, credentials) -> None:
                 ctr_error = "The Reach reports contain no thumbnail impressions."
 
     _table(period, report, kinds, titles, rates, new_rates, show_channel=not args.type)
+    if args.show_raw_ctr and rates.sample:
+        sample = rates.sample
+        print(
+            f"Daily Reach sample ({sample.day}): {sample.raw!r} -> {sample.percent:.2f}%",
+            file=sys.stderr,
+        )
     for warning in report.warnings:
         print(warning, file=sys.stderr)
     if ctr_error:
