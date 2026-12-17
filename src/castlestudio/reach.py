@@ -1,6 +1,7 @@
 """Schedule and read daily Reporting files and calculate thumbnail CTR."""
 
 import csv
+import zlib
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -10,6 +11,7 @@ from urllib.parse import quote
 
 from google.auth.exceptions import GoogleAuthError
 
+from castlestudio import history
 from castlestudio.reports import Period, ReportError, access_error, request
 
 JOBS = "https://youtubereporting.googleapis.com/v1/jobs"
@@ -18,8 +20,7 @@ IMPRESSIONS = "video_thumbnail_impressions"
 CTR = "video_thumbnail_impressions_ctr"
 
 
-def _pages(session, url, key):
-    params = {}
+def _pages(session, url, key, **params):
     seen = set()
     while True:
         data = request(session, url, params=params)
@@ -35,11 +36,15 @@ def _pages(session, url, key):
         if not isinstance(token, str) or token in seen:
             raise ReportError("Invalid Reporting API page token.")
         seen.add(token)
-        params = {"pageToken": token}
+        params = {**params, "pageToken": token}
 
 
 def _job_id(session, report_type: str) -> str | None:
-    for job in _pages(session, JOBS, "jobs"):
+    return find_job(_pages(session, JOBS, "jobs"), report_type)
+
+
+def find_job(jobs, report_type: str) -> str | None:
+    for job in jobs:
         if job.get("reportTypeId") != report_type:
             continue
         try:
@@ -87,7 +92,11 @@ def _downloads(session, job_id: str, period: Period, name: str) -> dict[date, st
                 newest[day] = (created, report["downloadUrl"])
         except (KeyError, ValueError, TypeError) as exc:
             raise ReportError("Invalid daily report metadata.") from exc
-    files = {day: entry[1] for day, entry in newest.items() if day >= period.start}
+    return _coverage({day: entry[1] for day, entry in newest.items()}, period, name)
+
+
+def _coverage(newest, period, name):
+    files = {day: entry for day, entry in newest.items() if day >= period.start}
     if len(files) != period.days:
         hint = "The first files can take up to 48 hours."
         if newest:
@@ -111,7 +120,7 @@ def _downloads(session, job_id: str, period: Period, name: str) -> dict[date, st
     return files
 
 
-def _daily_csv(session, url: str, columns: set[str], name: str) -> csv.DictReader:
+def download(session, url: str, name: str) -> bytes:
     # Never send OAuth credentials to an arbitrary download host.
     if not isinstance(url, str) or not url.startswith(
         "https://youtubereporting.googleapis.com/"
@@ -123,36 +132,66 @@ def _daily_csv(session, url: str, columns: set[str], name: str) -> csv.DictReade
             raise access_error(response, "Reporting")
         if response.status_code != 200:
             raise ReportError(f"{name} download failed (HTTP {response.status_code}).")
-        rows = csv.DictReader(
-            StringIO(response.content.decode("utf-8-sig"), newline="")
-        )
-        if not {"date", "video_id", *columns}.issubset(rows.fieldnames or []):
-            raise ReportError(f"Missing {name} report columns.")
-        return rows
-    except (OSError, GoogleAuthError, UnicodeError) as exc:
+        return response.content
+    except (OSError, GoogleAuthError) as exc:
         raise ReportError(f"Cannot download YouTube {name} data.") from exc
 
 
-def daily_rows(session, period: Period, report_type: str, name: str, columns: set[str]):
-    """Require a full window and check each CSV against its reporting day."""
+def parse_csv(content: bytes, day: date, columns: set[str], name: str):
+    try:
+        rows = csv.DictReader(
+            StringIO(content.decode("utf-8-sig"), newline=""), strict=True
+        )
+        if not {"date", "video_id", *columns}.issubset(rows.fieldnames or []):
+            raise ReportError(f"Missing {name} report columns.")
+        for row in rows:
+            if (
+                date.fromisoformat(row["date"]) != day
+                or None in row
+                or None in row.values()
+            ):
+                raise ValueError
+            yield row
+    except (csv.Error, ValueError, TypeError, KeyError) as exc:
+        raise ReportError(f"Invalid daily {name} data.") from exc
+
+
+def _files(session, period, report_type, name):
+    if isinstance(session, history.Local):
+        days = {
+            date.fromisoformat(day): None
+            for (day,) in session.db.execute(
+                "SELECT day FROM files WHERE report=? AND day<=?",
+                (report_type, period.end.isoformat()),
+            )
+        }
+        _coverage(days, period, name)
+        for day, payload in session.db.execute(
+            "SELECT day,payload FROM files WHERE report=? AND day BETWEEN ? AND ? ORDER BY day",
+            (report_type, period.start.isoformat(), period.end.isoformat()),
+        ):
+            try:
+                yield date.fromisoformat(day), zlib.decompress(payload)
+            except zlib.error as exc:
+                raise ReportError(
+                    "Damaged local report. Run 'castlestudio sync --full'."
+                ) from exc
+        return
     job = _job_id(session, report_type)
     if not job:
         command = "setup-ctr" if report_type == REACH else "setup-insights"
         raise ReportError(
             f"Run 'uv run castlestudio {command}' to schedule {name} reports."
         )
-    try:
-        for day, url in _downloads(session, job, period, name).items():
-            for row in _daily_csv(session, url, columns, name):
-                if (
-                    date.fromisoformat(row["date"]) != day
-                    or None in row
-                    or None in row.values()
-                ):
-                    raise ValueError
-                yield day, row
-    except (csv.Error, ValueError, TypeError, KeyError) as exc:
-        raise ReportError(f"Invalid daily {name} data.") from exc
+    for day, url in _downloads(session, job, period, name).items():
+        yield day, download(session, url, name)
+
+
+def daily_rows(session, period: Period, report_type: str, name: str, columns: set[str]):
+    """Require a full window and check each CSV against its reporting day."""
+    for day, content in _files(session, period, report_type, name):
+        for row in parse_csv(content, day, columns, name):
+            yield day, row
 
 
 def thumbnail_sample(row: dict, unit: str) -> tuple[int, float]:

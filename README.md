@@ -35,7 +35,8 @@ link in your Windows browser. See [troubleshooting](docs/youtube-api.md#troubles
 if Google blocks access or you see the wrong channel.
 
 CastleStudio stores one login in `~/.config/castlestudio/token.json`.
-To disconnect, [revoke access in Google](https://myaccount.google.com/connections)
+To disconnect, run `uv run castlestudio sync --clear` to remove any local
+history, then [revoke access in Google](https://myaccount.google.com/connections)
 and delete the local token file.
 
 ## Check your channel
@@ -76,6 +77,29 @@ sections with their own totals and top ten by views. Use `--type videos` or
 `--type shorts` to focus on one format. The [analytics guide](docs/analytics.md)
 covers engaged views, watch hours, thumbnail CTR and optional CSV data for
 new viewers.
+
+## Keep a local history
+
+Run the optional setup commands once to enable the daily reports. They
+reuse existing jobs. Then run `sync` regularly to update your local history.
+
+```sh
+uv run castlestudio setup-ctr
+uv run castlestudio setup-insights
+uv run castlestudio sync
+uv run castlestudio dashboard
+```
+
+The first sync imports available daily Analytics data since channel creation
+and the available files from the four Reporting jobs. It prints the database
+size and coverage. Later syncs pick up new and corrected files. You can run
+a sync while the dashboard is open, then refresh it.
+
+After a successful sync, **analytics** and **dashboard** read SQLite by
+default. Switching periods stays local. Use `--offline` to require a local
+database or `--live` to query YouTube directly, including relative retention.
+Before the first sync the default is live. See [local history](docs/history.md)
+for storage, refresh, coverage and deletion.
 
 ## Open the dashboard
 
@@ -123,10 +147,10 @@ no prior comparison. Missing days leave gaps in the chart. Thumbnail CTR
 requires Reach reports for every day, even for Lifetime.
 
 Filter the table by format to see its totals, then sort by any column
-or search by title. The table covers the top 200 items across formats.
+or search by title. Live rankings cover the top 200 items across formats.
 
 Sort **Subs / 1K** to find videos that gained the most subscribers per
-1,000 views. Select a video title to inspect its relative retention curve.
+1,000 views. In live mode, select a title to inspect relative retention.
 The arrow beside a title opens YouTube.
 
 For **Compare CTR** and the end screen breakdown, enable the Reporting API
@@ -140,8 +164,8 @@ See [video insights](docs/analytics.md#video-insights) for the three daily
 reports, how to compare traffic sources and how to follow a series from
 one video to the next. The offline demo includes all four metrics.
 
-Changing the period or refreshing fetches new data. Switching skins, sorting
-and filtering work locally. The dashboard reads existing Reach reports for
+Changing the period or refreshing reloads the selected source. Switching
+skins, sorting and filtering work locally. The dashboard reads existing Reach reports for
 thumbnail CTR. See the [analytics guide](docs/analytics.md) for setup and
 `--ctr-unit`. A dash means a value is unavailable.
 

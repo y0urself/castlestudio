@@ -12,9 +12,7 @@ from importlib.resources import files
 from pathlib import Path
 from threading import Lock
 
-from google.auth.transport.requests import AuthorizedSession
-
-from castlestudio import analytics, auth, channel, insights, reach, reports
+from castlestudio import analytics, auth, channel, history, insights, reach, reports
 
 PERIODS = (7, 28, 90)
 
@@ -39,6 +37,7 @@ def add_command(commands) -> None:
         dest="days",
         help="Show analytics since channel creation",
     )
+    history.add_options(parser)
     analytics.add_ctr_unit(parser)
     parser.add_argument(
         "--new-viewers-csv",
@@ -56,37 +55,21 @@ def _growth(stats: reports.Stats) -> dict:
     return {"gained": stats.gained, "perK": stats.subs_per_thousand}
 
 
-def _lifetime(published_at: str | None, end: date) -> reports.Period:
-    """Match the channel creation instant to YouTube's reporting day."""
-    try:
-        created = datetime.fromisoformat(published_at or "")
-        if created.tzinfo is None:
-            raise ValueError
-        start = created.astimezone(reports.PACIFIC).date()
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise reports.ReportError(
-            "Channel creation date unavailable. Choose a shorter period."
-        ) from exc
-    if start > end:
-        raise reports.ReportError("The report ends before the channel was created.")
-    return reports.Period(start, end)
-
-
 def load_report(days: int | None, args: Namespace, *, end: date | None = None) -> dict:
     """Only send presentation data to the browser. OAuth stays in Python."""
-    credentials = auth.get_credentials()
-    info = channel.get_channel(credentials)
     new_rates = (
         reach.new_viewer_ctr(args.new_viewers_csv) if args.new_viewers_csv else {}
     )
-    with AuthorizedSession(credentials, max_refresh_attempts=0) as session:
-        period = reports.report_period(session, days or 1, end or args.end)
+    with history.session(args) as session:
+        local = isinstance(session, history.Local)
+        info = session if local else channel.get_channel(session.credentials)
+        period = session.period(days or 1, end or args.end)
         if days is None:
-            period = _lifetime(info.published_at, period.end)
-        report = reports.statistics(session, period, reports.RANKING_SIZE)
+            period = reports.channel_lifetime(info.published_at, period.end)
+        report = session.statistics(period, reports.RANKING_SIZE)
         warnings = report.warnings
         try:
-            daily = reports.daily_statistics(session, period)
+            daily = session.daily(period)
         except reports.ReportError as exc:
             daily = {}
             warnings.append(f"Daily trend unavailable. {exc}")
@@ -97,7 +80,7 @@ def load_report(days: int | None, args: Namespace, *, end: date | None = None) -
                     period.start - timedelta(days=days),
                     period.start - timedelta(days=1),
                 )
-                previous = _metrics(reports.channel_total(session, before))
+                previous = _metrics(session.total(before))
             except (reports.ReportError, OverflowError):
                 pass
         titles, ctr, reason = analytics.details(
@@ -115,6 +98,7 @@ def load_report(days: int | None, args: Namespace, *, end: date | None = None) -
     kinds = list(dict.fromkeys([*report.totals, *report.videos]))
     return {
         "channel": info.title,
+        "localThrough": session.latest.isoformat() if local else None,
         "start": period.start.isoformat(),
         "end": period.end.isoformat(),
         "total": {
@@ -160,6 +144,14 @@ def load_report(days: int | None, args: Namespace, *, end: date | None = None) -
     }
 
 
+def _retention(session, period, video):
+    if isinstance(session, history.Local):
+        raise reports.ReportError(
+            "Relative retention needs an exact YouTube query. Open 'castlestudio dashboard --live'."
+        )
+    return reports.retention(session, period, video)
+
+
 def _detail_routes(report: dict, unit: str) -> dict:
     """Bind each follow-up to the exact dates and video IDs in this report."""
     period = reports.Period(
@@ -173,7 +165,7 @@ def _detail_routes(report: dict, unit: str) -> dict:
     for i, item in enumerate(report["items"]):
         if item["kind"] != "POSTS":
             routes[f"retention-{i}"] = partial(
-                reports.retention, period=period, video=item["id"]
+                _retention, period=period, video=item["id"]
             )
     return routes
 
@@ -210,6 +202,13 @@ def page(args: Namespace) -> bytes:
 
 def make_server(args: Namespace) -> ThreadingHTTPServer:
     # Each launch gets an unguessable path and an OS-assigned loopback port.
+    # Keep one data source for the server lifetime, even after a sync or clear.
+    args = Namespace(**vars(args))
+    if not args.demo:
+        args.offline = history.use_local(args)
+        args.live = not args.offline
+        if args.offline:
+            args.history_id = history.active()
     path = "/" + secrets.token_urlsafe(24) + "/"
     html = page(args)
     lock = Lock()
@@ -285,12 +284,9 @@ def make_server(args: Namespace) -> ThreadingHTTPServer:
                         )
                         if fetch is None:
                             return self.reply(b"{}", 404)
-                        credentials = auth.get_credentials()
                 if fetch:
                     # Each optional report can finish independently.
-                    with AuthorizedSession(
-                        credentials, max_refresh_attempts=0
-                    ) as session:
+                    with history.session(args) as session:
                         result = fetch(session)
             except (auth.AuthError, channel.ChannelError, reports.ReportError) as exc:
                 return self.reply(json.dumps({"error": str(exc)}).encode(), 502)
