@@ -58,9 +58,14 @@ body {
   background: var(--bg);
   font-variant-numeric: tabular-nums;
 }
-[hidden],
-.symbols {
+[hidden] {
   display: none !important;
+}
+svg.symbols {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 h1,
 h2,
@@ -113,7 +118,7 @@ input:focus {
 svg {
   display: block;
 }
-svg:not(.scene svg, .brand svg, .channel svg, #plot, .spark) {
+svg:not(.scene svg, .brand svg, .channel svg, #plot, .spark, .crown, .symbols) {
   width: 17px;
   height: 17px;
   stroke: currentColor;
@@ -350,10 +355,6 @@ main.wrap {
   padding: 18px 22px;
   position: relative;
   overflow: hidden;
-}
-[data-skin="castle"] .stat {
-  background: linear-gradient(112deg, #17263e, #121f34);
-  border-color: #3a4659;
 }
 .label {
   font-size: 14px;
@@ -1010,5 +1011,150 @@ footer {
   }
   .change {
     font-size: 10px;
+  }
+}
+
+/* Each tower has its own stone crown and a pennant in the metric's color. */
+.crown {
+  display: none;
+}
+[data-skin="castle"] .stat {
+  --overhang: 5px;
+  --crown-height: 40px;
+  --stone-course: repeating-linear-gradient(#354966 0 1px, transparent 1px 14px, #0b182c 14px 15px);
+  margin: calc(var(--crown-height) - 6px) var(--overhang) 6px;
+  padding-top: 16px;
+  padding-bottom: 20px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(90deg, #0d192d 0%, transparent 16%, transparent 84%, #0d192d),
+    linear-gradient(180deg, #101c30, transparent 20%, transparent 88%, #0c182b),
+    linear-gradient(110deg, #1a2c46, #142239);
+  box-shadow:
+    inset 0 0 0 1px #384c66,
+    0 8px 12px #02091155;
+}
+[data-skin="castle"] .crown {
+  display: block;
+  position: absolute;
+  height: var(--crown-height);
+  width: calc(100% + 2 * var(--overhang));
+  left: calc(-1 * var(--overhang));
+  top: calc(6px - var(--crown-height));
+  z-index: 1;
+  pointer-events: none;
+}
+[data-skin="castle"] .stat::before,
+[data-skin="castle"] .stat::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+[data-skin="castle"] .stat::before {
+  inset: 0;
+  background:
+    var(--stone-course) left / 8px 100% no-repeat,
+    var(--stone-course) right / 8px 100% no-repeat,
+    linear-gradient(
+      90deg,
+      #364c67 1px,
+      #243854 1px 8px,
+      transparent 8px,
+      transparent calc(100% - 8px),
+      #22344d calc(100% - 8px),
+      #374961
+    );
+}
+[data-skin="castle"] .stat::after {
+  inset: auto -3px -6px;
+  height: 8px;
+  border-radius: 2px;
+  border-top: 1px solid #576d88;
+  background: linear-gradient(#354a65 40%, #13223a 40% 55%, #273c56 55%);
+}
+[data-skin="castle"] .stat .label {
+  height: 21px;
+  color: #d3dbe6;
+}
+[data-skin="castle"] #metrics .label svg {
+  color: var(--series);
+  width: 32px;
+  height: 42px;
+  padding: 10px 6px 12px;
+  transform: translateY(-6px);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--series) 45%, #101b2c),
+    color-mix(in srgb, var(--series) 22%, #101b2c) 12% 88%,
+    color-mix(in srgb, var(--series) 45%, #101b2c)
+  );
+  clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%);
+}
+[data-skin="castle"] .stat strong {
+  margin-top: 15px;
+}
+/* A lower curtain wall between the towers and the charts. */
+[data-skin="castle"] .charts .panel {
+  position: relative;
+  margin-top: 13px;
+  border-radius: 0 0 6px 6px;
+  border-top-color: #506782;
+  box-shadow:
+    inset 0 4px #263952,
+    inset 0 5px #0e1a2c;
+}
+[data-skin="castle"] .charts .panel::before {
+  content: "";
+  position: absolute;
+  height: 13px;
+  inset: -14px -1px auto;
+  background:
+    linear-gradient(90deg, #475b74 4%, transparent 4% 54%, #22334b 54% 60%, transparent 60%),
+    linear-gradient(#738299 1px, #3c526f 1px 3px, #243650 3px 4px, #344964 4px 9px, #172740 9px);
+  background-size: 38px 100%;
+  background-repeat: round no-repeat;
+  mask: linear-gradient(90deg, #000 60%, transparent 60%) left / 38px 100% round no-repeat;
+}
+@media (max-width: 1150px) {
+  [data-skin="castle"] .stat {
+    --overhang: 3px;
+    --crown-height: 32px;
+  }
+}
+@media (max-width: 950px) {
+  [data-skin="castle"] .stat {
+    --crown-height: 28px;
+    padding-inline: 12px;
+  }
+  [data-skin="castle"] #metrics .label svg {
+    width: 24px;
+    height: 35px;
+    padding: 8px 4px 11px;
+    transform: translateY(-9px);
+  }
+  [data-skin="castle"] .stat .label {
+    font-size: 12px;
+    gap: 6px;
+  }
+  [data-skin="castle"] .stat::before {
+    opacity: 0.48;
+  }
+  [data-skin="castle"] .stat strong {
+    margin-top: 8px;
+  }
+  [data-skin="castle"] .change {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+}
+@media (max-width: 370px) {
+  [data-skin="castle"] .stat .label {
+    font-size: 11px;
+    gap: 4px;
+  }
+  [data-skin="castle"] .stat {
+    padding-inline: 9px;
   }
 }

@@ -138,6 +138,8 @@ function drawCards() {
   for (const [key, symbol, color] of specs) {
     const card = element("div", null, "panel stat");
     card.style.setProperty("--series", colors[color]);
+    const crown = svg("svg", { class: "crown", "aria-hidden": true }, card);
+    svg("use", { href: "#tower-crown" }, crown);
     const head = element("div", null, "label");
     icon(symbol, head);
     head.append(key === "ctr" ? "Thumbnail CTR" : fields[key]);
