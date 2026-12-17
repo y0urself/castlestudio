@@ -139,8 +139,10 @@
         <div class="heading">
           <h2>Top content</h2>
           <div id="tabs" role="group" aria-label="Filter content"></div>
+          <button id="compare" aria-pressed="false">Compare CTR</button>
           <label class="search"><svg><use href="#search"/></svg><input type="search" placeholder="Search titles" id="searchTitles" aria-label="Search titles"></label>
         </div>
+        <div id="comparisonStatus" role="status" hidden></div>
         <div class="scroll">
           <table>
             <thead><tr id="columns"></tr></thead>
@@ -156,10 +158,43 @@
       <footer id="footer"></footer>
     </div>
   </main>
+  <dialog id="video" aria-labelledby="videoTitle">
+    <div class="videoTop">
+      <div>
+        <div id="videoMeta"></div>
+        <h2 id="videoTitle"></h2>
+      </div>
+      <button id="dismiss" aria-label="Close video details" autofocus>×</button>
+    </div>
+    <div class="videoBody">
+      <section id="growth" aria-label="Video metrics"></section>
+      <section class="curve">
+        <h3>Relative audience retention</h3>
+        <p>Compared with videos of similar length. The dashed line marks the median (0.50).</p>
+        <div id="retention"></div>
+      </section>
+      <div class="breakdowns">
+        <section>
+          <h3>Thumbnail CTR by source</h3>
+          <div id="sources"></div>
+        </section>
+        <section>
+          <h3>End screen CTR</h3>
+          <div id="screens"></div>
+        </section>
+      </div>
+      <section>
+        <h3>Watched next via end screens</h3>
+        <div id="destinations"></div>
+      </section>
+    </div>
+  </dialog>
   <script>
     const config = <!--CONFIG-->;
     <!--DEMO-->
     <!--SCRIPT-->
+    <!--INSIGHTS-->
+    load();
   </script>
 </body>
 </html>

@@ -131,6 +131,21 @@ with the preceding period of equal length. Missing days leave gaps in the
 chart. Filter the table by format to see its totals, then sort by any column
 or search by title. The table covers the top 200 items across formats.
 
+Sort **Subs / 1K** to find videos that gained the most subscribers per
+1,000 views. Select a video title to inspect its relative retention curve.
+The arrow beside a title opens YouTube.
+
+For **Compare CTR** and the end screen breakdown, enable the Reporting API
+and run the following command once per channel. It reuses existing jobs.
+
+```sh
+uv run castlestudio setup-insights
+```
+
+See [video insights](docs/analytics.md#video-insights) for the three daily
+reports, how to compare traffic sources and how to follow a series from
+one video to the next. The offline demo includes all four metrics.
+
 Changing the period or refreshing fetches new data. Switching skins, sorting
 and filtering work locally. The dashboard reads existing Reach reports for
 thumbnail CTR. See the [analytics guide](docs/analytics.md) for setup and

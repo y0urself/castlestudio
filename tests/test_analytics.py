@@ -105,7 +105,9 @@ def test_table_uses_separate_channel_total_and_matching_period(send, capsys, tmp
     queries = [parse_qs(urlsplit(r.url).query) for r in calls]
     for q in queries[:4]:
         assert q["ids"] == ["channel==MINE"]
-        assert q["metrics"] == ["views,engagedViews,estimatedMinutesWatched"]
+        assert q["metrics"] == [
+            "views,engagedViews,estimatedMinutesWatched,subscribersGained"
+        ]
     assert queries[0]["dimensions"] == ["day"]
     for q in queries[1:5]:
         assert q["startDate"] == ["2025-02-11"]
@@ -165,8 +167,8 @@ def test_limit_and_ctr_are_independent_per_format(send, capsys, monkeypatch):
     }
     out = " ".join(capsys.readouterr().out.split())
     assert "Channel total 2,500 1,490 2.25 5.00%" in out
-    assert "Videos total 1,000 980 1.67 4.00% - First video 200 190 1.08 2.00%" in out
-    assert "Shorts total 1,500 510 0.58 6.00% - First short 500 300 0.33 7.00%" in out
+    assert "Videos total 1,000 980 1.67 4.00% - - First video 200 190 1.08 2.00%" in out
+    assert "Shorts total 1,500 510 0.58 6.00% - - First short 500 300 0.33 7.00%" in out
 
 
 @pytest.mark.parametrize(
@@ -219,7 +221,7 @@ def test_posts_have_their_own_links_and_skip_video_metadata(selection, send, cap
     cli.main(["analytics", *selection])
     out, err = capsys.readouterr()
     assert (
-        "Posts total 40 20 0.10 - - https://www.youtube.com/watch?v=post1"
+        "Posts total 40 20 0.10 - - - https://www.youtube.com/watch?v=post1"
         in " ".join(out.split())
     )
     assert "Title unavailable" not in out and "HTTP 400" not in err
@@ -254,10 +256,11 @@ def test_unclassified_and_live_content_stay_separate(send, capsys):
     cli.main(["analytics"])
     out = " ".join(capsys.readouterr().out.split())
     assert "Videos total" not in out and "Shorts total" not in out
-    assert "Live streams total 300 295 15.00 - - Live build" in out
+    assert "Live streams total 300 295 15.00 - - - Live build" in out
     assert "Unclassified total 50 20 0.10" in out
     assert (
-        "Title unavailable Unclassified" in out and "watch?v=unknown 50 20 0.10" in out
+        "Title unavailable Unclassified 50 20 0.10 - - - https://www.youtube.com/watch?v=unknown"
+        in out
     )
 
 
@@ -633,3 +636,26 @@ def test_daily_ctr_sample_and_percentage_output(send, capsys, tmp_path, options,
     assert "Channel total 2,500 1,490 2.25 2.63%" in table
     assert f"Daily Reach sample (2025-03-10): {raw!r} -> 5.26%" in err
     assert send.call_count == 8
+
+
+def test_subscribers_follow_the_video_and_channel_views(send, capsys):
+    send.side_effect = [
+        latest(),
+        query(
+            "subscribersGained estimatedMinutesWatched views engagedViews",
+            [10, 135, 2500, 1490],
+        ),
+        formats(),
+        query(
+            "video views subscribersGained engagedViews estimatedMinutesWatched",
+            ["v", 200, 3, 120, 60],
+        ),
+        query("creatorContentType views", ["videoOnDemand", 200]),
+        response({"items": [{"id": "v", "snippet": {"title": "Drawbridge"}}]}),
+        response({}),
+    ]
+    cli.main(["analytics"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Subs/1K" in out
+    assert "Channel total 2,500 1,490 2.25 - - 4.00" in out
+    assert "Drawbridge 200 120 1.00 - - 15.00" in out

@@ -36,7 +36,7 @@ function sampleReport(days) {
       const rate = ctr == null ? null : ctr + 1.2 - 0.55 * i;
       items.push({
         kind: key,
-        id: null,
+        id: "sample-" + items.length,
         title,
         views: part(views),
         engaged: part(engaged),
@@ -93,6 +93,25 @@ function sampleReport(days) {
     ["Which roof should I build next?", "A new tower for the inner courtyard"],
     [61, 39],
   );
+  function growth(row, gained) {
+    row.gained = gained;
+    row.perK = (1000 * gained) / row.views;
+  }
+  for (const [i, row] of items.entries()) {
+    if (row.kind !== "POSTS")
+      growth(
+        row,
+        Math.round((row.views * [6.8, 11.3, 4.7, 3.8, 4, 7, 9, 2, 1.2, 0.8, 1.5, 2.1, 1][i]) / 1000),
+      );
+  }
+  for (const group of formats) {
+    if (group.key !== "POSTS")
+      growth(
+        group.total,
+        items.filter((r) => r.kind === group.key).reduce((n, r) => n + r.gained, 0),
+      );
+  }
+  growth(total, formats[0].total.gained + formats[1].total.gained + 8);
   return {
     channel: "Brick Citadel",
     start: iso(0),
@@ -104,4 +123,57 @@ function sampleReport(days) {
     items,
     warnings: [],
   };
+}
+
+function sampleDetail(key, report) {
+  if (key.startsWith("retention-")) {
+    const seed = Number(key.split("-")[1]);
+    return Array.from({ length: 100 }, (_, i) => {
+      const x = (i + 1) / 100;
+      return [
+        x,
+        0.54 +
+          0.14 * Math.sin(x * 11 + seed) +
+          0.1 * Math.cos(x * 21) +
+          0.05 * Math.sin(i * 0.78) +
+          0.018 * Math.cos(i * 1.52),
+      ];
+    });
+  }
+  const result = {};
+  for (const [i, item] of report.items.entries()) {
+    if (item.kind === "POSTS") continue;
+    const views = item.views;
+    if (key === "sources") {
+      const rate = (weight, offset) => ({
+        impressions: Math.round(views * weight),
+        ctr: item.ctr + offset,
+      });
+      result[item.id] = {
+        3: rate(3.2, -0.5),
+        5: rate(1.7, i % 2 ? -1.35 : 1.75),
+        7: rate(2.4, i % 2 ? 1.62 : -0.68),
+        "what-to-watch": rate(2.1, -0.18),
+      };
+    } else if (item.kind === "VIDEO_ON_DEMAND") {
+      const shown = Math.round(views * 0.24);
+      const clicks = Math.round(shown * (0.05 + (i % 3) * 0.014));
+      const subs = Math.round(shown * 0.004);
+      const counts = (clicks, impressions) => ({
+        clicks,
+        impressions,
+        ctr: (clicks * 100) / impressions,
+      });
+      if (key === "screens") {
+        result[item.id] = {
+          all: counts(clicks + subs, shown * 2),
+          501: counts(clicks, shown),
+          505: counts(subs, shown),
+        };
+      } else if (clicks) {
+        result[item.id] = { [report.items[(i + 1) % 8].id]: Math.ceil(clicks * 0.78) };
+      }
+    }
+  }
+  return result;
 }

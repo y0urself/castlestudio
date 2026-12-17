@@ -1,5 +1,6 @@
 """YouTube Analytics queries for a channel and its content types."""
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -9,7 +10,7 @@ from google.auth.transport.requests import AuthorizedSession
 
 ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
 VIDEOS = "https://youtube.googleapis.com/youtube/v3/videos"
-METRICS = "views,engagedViews,estimatedMinutesWatched"
+METRICS = "views,engagedViews,estimatedMinutesWatched,subscribersGained"
 PACIFIC = ZoneInfo("America/Los_Angeles")
 RANKING_SIZE = 200  # YouTube's top videos report covers all formats together.
 
@@ -143,6 +144,13 @@ class Stats:
     engaged: int
     minutes: int
     video: str | None = None
+    gained: int | None = None
+
+    @property
+    def subs_per_thousand(self) -> float | None:
+        if self.gained is None or not self.views:
+            return None
+        return 1000 * self.gained / self.views
 
 
 @dataclass(frozen=True)
@@ -176,7 +184,7 @@ def report_period(session, days: int, end: date | None) -> Period:
     yesterday = datetime.now(PACIFIC).date() - timedelta(days=1)
     if end is not None and end > yesterday:
         raise ReportError("The end date must be a completed Pacific day.")
-    # YouTube truncates results at the last day available for all three metrics.
+    # YouTube truncates results at the last day available for all requested metrics.
     probe = Period(yesterday - timedelta(days=27), yesterday)
     if end and end < probe.start:
         return _window(end, days)
@@ -205,13 +213,16 @@ def _window(end: date, days: int) -> Period:
 
 def _stats(row: dict, *, by_video: bool = False) -> Stats:
     try:
-        values = [row[name] for name in METRICS.split(",")]
+        values = [row["views"], row["engagedViews"], row["estimatedMinutesWatched"]]
+        gained = row.get("subscribersGained")
+        if gained is not None and (type(gained) is not int or gained < 0):
+            raise ValueError
         if not all(type(value) is int and value >= 0 for value in values):
             raise ValueError
         video = row["video"] if by_video else None
         if by_video and (not isinstance(video, str) or not video):
             raise ValueError
-        return Stats(*values, video=video)
+        return Stats(*values, video=video, gained=gained)
     except (KeyError, TypeError, ValueError) as exc:
         raise ReportError("Missing or invalid Analytics metrics.") from exc
 
@@ -265,12 +276,15 @@ def _format_totals(session, period: Period, warnings: list[str]) -> dict[str, St
     totals = {}
     for row in daily:
         kind = _content_type(row)
-        current = totals.get(kind, Stats(0, 0, 0))
+        current = totals.get(kind, Stats(0, 0, 0, gained=0))
         value = _stats(row)
         totals[kind] = Stats(
             current.views + value.views,
             current.engaged + value.engaged,
             current.minutes + value.minutes,
+            gained=current.gained + value.gained
+            if current.gained is not None and value.gained is not None
+            else None,
         )
     return totals
 
@@ -354,3 +368,30 @@ def video_titles(session, ids: list[str]) -> dict[str, str]:
         except (KeyError, TypeError) as exc:
             raise ReportError("Invalid video metadata.") from exc
     return titles
+
+
+def retention(session, period: Period, video: str) -> list[tuple[float, float]]:
+    """One video, ordered by playback position. Both axes are ratios."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", video):
+        raise ReportError("Invalid video ID.")
+    rows = _query(
+        session,
+        period,
+        metrics="relativeRetentionPerformance",
+        dimensions="elapsedVideoTimeRatio",
+        filters=f"video=={video}",
+    )
+    points = {}
+    for row in rows:
+        try:
+            at = row["elapsedVideoTimeRatio"]
+            value = row["relativeRetentionPerformance"]
+            if isinstance(at, bool) or isinstance(value, bool):
+                raise TypeError
+            at, value = float(at), float(value)
+            if not (0 <= at <= 1 and 0 <= value <= 1) or at in points:
+                raise ValueError
+        except (TypeError, KeyError, ValueError, OverflowError) as exc:
+            raise ReportError("Invalid audience retention data.") from exc
+        points[at] = value
+    return sorted(points.items())
