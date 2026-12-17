@@ -3,6 +3,11 @@
 }
 :root {
   color-scheme: dark;
+  --roof-red: #b5232b;
+  --roof-shade: #771c2e;
+  --stone-light: #dce3eb;
+  --stone: #aab5c4;
+  --stone-shadow: #74839b;
   --bg: #0b1525;
   --bar: #0e192c;
   --panel: #121f34;
@@ -186,6 +191,11 @@ header {
 .skins button[aria-pressed="true"] {
   color: var(--accent-ink);
   background: var(--accent);
+}
+[data-skin="castle"] .skins button[aria-pressed="true"] {
+  background: var(--roof-red);
+  color: #fff8ee;
+  box-shadow: inset 0 1px #ed6558;
 }
 .hero {
   background: #0e1a2e;
@@ -885,6 +895,12 @@ footer {
     gap: 10px;
     font-size: 12px;
   }
+  [data-skin="castle"] #dates {
+    color: #edf2f7;
+    text-shadow:
+      0 1px 3px #0b1525,
+      0 0 6px #0b1525;
+  }
   .stat {
     padding: 14px 13px;
   }
@@ -1014,14 +1030,21 @@ footer {
   }
 }
 
-/* Each tower has its own stone crown and a pennant in the metric's color. */
+/* CastleStube's red pennants and light bluish grey stone. */
 .crown {
   display: none;
 }
 [data-skin="castle"] .stat {
   --overhang: 5px;
   --crown-height: 40px;
-  --stone-course: repeating-linear-gradient(#354966 0 1px, transparent 1px 14px, #0b182c 14px 15px);
+  --stone-course: repeating-linear-gradient(#cbd4df 0 1px, transparent 1px 14px, #65758c 14px 15px);
+  --accent: var(--roof-red);
+  --blue: #00616b;
+  --purple: #583b8d;
+  --red: #901c2b;
+  --green: #085543;
+  --muted: #34445c;
+  color: #13223a;
   margin: calc(var(--crown-height) - 6px) var(--overhang) 6px;
   padding-top: 16px;
   padding-bottom: 20px;
@@ -1029,11 +1052,11 @@ footer {
   border: 0;
   border-radius: 0;
   background:
-    linear-gradient(90deg, #0d192d 0%, transparent 16%, transparent 84%, #0d192d),
-    linear-gradient(180deg, #101c30, transparent 20%, transparent 88%, #0c182b),
-    linear-gradient(110deg, #1a2c46, #142239);
+    linear-gradient(90deg, #75869c88, transparent 13% 87%, #75869c88),
+    linear-gradient(180deg, #42557488, transparent 12% 90%, #71819744),
+    linear-gradient(110deg, var(--stone-light), #bdc9d7);
   box-shadow:
-    inset 0 0 0 1px #384c66,
+    inset 0 0 0 1px var(--stone-shadow),
     0 8px 12px #02091155;
 }
 [data-skin="castle"] .crown {
@@ -1059,50 +1082,48 @@ footer {
     var(--stone-course) right / 8px 100% no-repeat,
     linear-gradient(
       90deg,
-      #364c67 1px,
-      #243854 1px 8px,
+      #dadee5 1px,
+      var(--stone) 1px 8px,
       transparent 8px,
       transparent calc(100% - 8px),
-      #22344d calc(100% - 8px),
-      #374961
+      var(--stone) calc(100% - 8px),
+      var(--stone-shadow)
     );
 }
 [data-skin="castle"] .stat::after {
   inset: auto -3px -6px;
   height: 8px;
   border-radius: 2px;
-  border-top: 1px solid #576d88;
-  background: linear-gradient(#354a65 40%, #13223a 40% 55%, #273c56 55%);
+  border-top: 1px solid var(--stone-light);
+  background: linear-gradient(var(--stone) 40%, #586982 40% 55%, var(--stone-shadow) 55%);
 }
 [data-skin="castle"] .stat .label {
   height: 21px;
-  color: #d3dbe6;
+  color: #21324a;
 }
 [data-skin="castle"] #metrics .label svg {
-  color: var(--series);
+  color: #fff4d8;
   width: 32px;
   height: 42px;
   padding: 10px 6px 12px;
   transform: translateY(-6px);
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--series) 45%, #101b2c),
-    color-mix(in srgb, var(--series) 22%, #101b2c) 12% 88%,
-    color-mix(in srgb, var(--series) 45%, #101b2c)
-  );
+  background: linear-gradient(90deg, var(--roof-shade), var(--roof-red) 16% 84%, var(--roof-shade));
   clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%);
 }
 [data-skin="castle"] .stat strong {
   margin-top: 15px;
+}
+[data-skin="castle"] .trend {
+  --accent: #ff7b70;
 }
 /* A lower curtain wall between the towers and the charts. */
 [data-skin="castle"] .charts .panel {
   position: relative;
   margin-top: 13px;
   border-radius: 0 0 6px 6px;
-  border-top-color: #506782;
+  border-top-color: var(--stone-light);
   box-shadow:
-    inset 0 4px #263952,
+    inset 0 4px var(--stone-shadow),
     inset 0 5px #0e1a2c;
 }
 [data-skin="castle"] .charts .panel::before {
@@ -1111,8 +1132,14 @@ footer {
   height: 13px;
   inset: -14px -1px auto;
   background:
-    linear-gradient(90deg, #475b74 4%, transparent 4% 54%, #22334b 54% 60%, transparent 60%),
-    linear-gradient(#738299 1px, #3c526f 1px 3px, #243650 3px 4px, #344964 4px 9px, #172740 9px);
+    linear-gradient(90deg, var(--stone-light) 4%, transparent 4% 54%, #697992 54% 60%, transparent 60%),
+    linear-gradient(
+      var(--stone-light) 1px,
+      var(--stone) 1px 3px,
+      #697992 3px 4px,
+      var(--stone) 4px 9px,
+      var(--stone-shadow) 9px
+    );
   background-size: 38px 100%;
   background-repeat: round no-repeat;
   mask: linear-gradient(90deg, #000 60%, transparent 60%) left / 38px 100% round no-repeat;
