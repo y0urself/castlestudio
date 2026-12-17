@@ -20,7 +20,7 @@ def options():
         days=7,
         end=date(2024, 1, 7),
         new_viewers_csv=None,
-        ctr_unit="percent",
+        ctr_unit="ratio",
         skin="standard",
         demo=False,
     )
@@ -189,3 +189,13 @@ def test_bad_daily_rows(options, monkeypatch, day):
     monkeypatch.setattr(reports, "_query", lambda *args, **kwargs: rows)
     with pytest.raises(reports.ReportError):
         reports.daily_statistics(None, reports.Period(date(2024, 1, 1), options.end))
+
+
+@pytest.mark.parametrize(
+    "flags, unit", [([], "ratio"), (["--ctr-unit", "percent"], "percent")]
+)
+def test_dashboard_reach_unit(monkeypatch, flags, unit):
+    commands = []
+    monkeypatch.setattr(dashboard, "run", commands.append)
+    cli.main(["dashboard", *flags])
+    assert commands[0].ctr_unit == unit

@@ -26,7 +26,7 @@ def add_command(commands) -> None:
     parser.add_argument("--skin", choices=("castle", "standard"), default="castle")
     parser.add_argument("--days", type=int, default=28, choices=PERIODS)
     parser.add_argument("--end", type=date.fromisoformat, metavar="YYYY-MM-DD")
-    parser.add_argument("--ctr-unit", choices=("percent", "ratio"), default="percent")
+    analytics.add_ctr_unit(parser)
     parser.add_argument(
         "--new-viewers-csv",
         type=Path,

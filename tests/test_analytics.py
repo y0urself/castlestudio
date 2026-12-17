@@ -576,7 +576,7 @@ def test_narrow_output_and_reach_when_available(send, capsys, monkeypatch):
             status_code=200,
             content=(
                 b"date,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr\n"
-                b"20250309,example,200,6.5\n"
+                b"20250309,example,200,0.065\n"
             ),
         ),
     ]
@@ -584,3 +584,52 @@ def test_narrow_output_and_reach_when_available(send, capsys, monkeypatch):
     out, err = capsys.readouterr()
     assert not err
     assert "Channel total" in out and out.count("6.50%") == 2 and "2,500" in out
+
+
+@pytest.mark.parametrize(
+    ("options", "raw"),
+    [([], "0.0526"), (["--ctr-unit", "percent"], "5.26")],
+)
+def test_daily_ctr_sample_and_percentage_output(send, capsys, tmp_path, options, raw):
+    export = tmp_path / "new.csv"
+    export.write_text("video_id,new_viewer_ctr_percent\nexample,3.8\n")
+    daily = Mock(status_code=200)
+    daily.content = (
+        f"date,video_id,{reach.CTR},{reach.IMPRESSIONS}\n"
+        "20250310,no-title,0,5000\n"
+        f"20250310,example,{raw},5000\n"
+    ).encode()
+    file = {
+        "startTime": "2025-03-10T07:00:00Z",
+        "createTime": "2025-03-12T07:00:00Z",
+        "downloadUrl": "https://youtubereporting.googleapis.com/v1/media/test",
+    }
+    send.side_effect = [
+        total(),
+        formats(),
+        *top(),
+        response({"items": [{"id": "example", "snippet": {"title": "Castle"}}]}),
+        response({"jobs": [{"id": "test", "reportTypeId": reach.REACH}]}),
+        response({"reports": [file]}),
+        daily,
+    ]
+    cli.main(
+        [
+            "analytics",
+            "--days",
+            "1",
+            "--end",
+            "2025-03-10",
+            "--show-raw-ctr",
+            "--new-viewers-csv",
+            str(export),
+            *options,
+        ]
+    )
+    out, err = capsys.readouterr()
+    table = " ".join(out.split())
+    assert "Castle 200 180 0.50 5.26% 3.80%" in table
+    assert "Videos total 1,000 980 1.67 5.26%" in table
+    assert "Channel total 2,500 1,490 2.25 2.63%" in table
+    assert f"Daily Reach sample (2025-03-10): {raw!r} -> 5.26%" in err
+    assert send.call_count == 8
