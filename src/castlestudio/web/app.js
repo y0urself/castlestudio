@@ -536,6 +536,12 @@ function display(report) {
         " – " +
         dateLabel(data.end, true);
   $("channel").textContent = data.channel;
+  $("demo").hidden = !demo && !data.localThrough;
+  if (data.localThrough) {
+    $("demo").textContent = "Local";
+    $("demo").title = "Synced through " + data.localThrough + ". Run castlestudio sync to update.";
+    $("refresh").title = "Reload local history";
+  }
   $("status").hidden = true;
   $("report").hidden = false;
   $("notes").textContent = [...data.warnings, data.ctrMessage].filter(Boolean).join("\n");

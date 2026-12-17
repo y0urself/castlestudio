@@ -261,7 +261,7 @@ def test_lifetime_uses_pacific_dates_without_comparison(
 )
 def test_unavailable_lifetime(published, options):
     with pytest.raises(reports.ReportError):
-        dashboard._lifetime(published, options.end)
+        reports.channel_lifetime(published, options.end)
 
 
 def test_lifetime_export_lock(monkeypatch):

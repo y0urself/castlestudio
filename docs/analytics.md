@@ -33,9 +33,9 @@ can earn views in the Shorts feed. When Analytics labels an item as a post,
 the **Posts** section shows a link and the post's own metrics. Other items
 without video titles appear under **Title unavailable**.
 
-Dates are inclusive and use Pacific time. The CLI checks the last 28 completed
-days for the latest day YouTube reports for all requested Analytics metrics. It
-counts back from that date, so `--days 28` covers 28 days even when processing
+Dates are inclusive and use Pacific time. Live queries check the last 28 completed
+days for the latest day YouTube reports for all requested Analytics metrics.
+The CLI counts back from that date, so `--days 28` covers 28 days even when processing
 [takes two or three days](https://developers.google.com/youtube/analytics/data_model).
 Use `--end YYYY-MM-DD` to reproduce a period or to query older data.
 For an exact range, replace `--days` with `--start YYYY-MM-DD` and supply
@@ -55,6 +55,10 @@ A dash means no value is available. A measured zero appears as `0` or `0.00%`.
 The [Analytics API](https://developers.google.com/youtube/analytics/channel_reports)
 provides views, engaged views, watch hours and subscribers. They work without either CTR source.
 
+After `uv run castlestudio sync`, reports default to [local history](history.md).
+The latest imported Analytics day anchors the date presets. Use `--live`
+for a direct query or `--offline` to require local data.
+
 ## Video insights
 
 Try `uv run castlestudio dashboard --demo` for a fictional example. For a live
@@ -65,7 +69,7 @@ with the Analytics API alone.
   on its watch page. Channel totals also include other surfaces. Unsubscribes
   are excluded. Compare the view counts alongside the rates, especially for
   new videos. Zero views leave the rate undefined.
-- Select a title to load [relative audience retention](https://developers.google.com/youtube/analytics/metrics#relativeRetentionPerformance)
+- In live mode, select a title to load [relative audience retention](https://developers.google.com/youtube/analytics/metrics#relativeRetentionPerformance)
   for that video. Move across the curve or focus it and use the arrow keys.
   The horizontal axis tracks progress through the video. A score of 0.50
   is the median among similarly long videos at that point. A higher score
@@ -86,7 +90,7 @@ uv run castlestudio dashboard --days 7
 The setup command reuses active [reporting jobs](https://developers.google.com/youtube/reporting/v1/reports/channel_reports)
 and creates missing ones. The dashboard only reads them. The first files
 can take [up to 48 hours](https://developers.google.com/youtube/reporting/v1/reports).
-Historical files arrive separately. Refresh the dashboard once they arrive.
+Historical files arrive separately. Run `sync` again in local mode, then refresh the dashboard.
 
 | Report | Dashboard |
 | --- | --- |
@@ -103,7 +107,7 @@ and look for episode 31 under **Watched next via end screens**. The count
 measures attributed views. One person can account for multiple views, and
 some clicks lead off the channel or to a subscription.
 
-The dashboard loads only the reports you open and shares each successful
+In live mode the dashboard loads only the reports you open and shares each successful
 download across videos until refresh or a period change. Missing days leave
 the affected report unavailable. Other reports remain usable. Try 7 or 28
 days for bulk metrics because YouTube generally retains files for only
@@ -133,9 +137,9 @@ If `setup-ctr` returns HTTP 403, first check that the Reporting API is
 enabled in the project that issued your desktop client ID. Allow a few
 minutes for activation. Follow the CLI hint if Google reports missing
 OAuth permissions or a quota limit. Once the daily job is scheduled,
-run only `analytics` to read new files.
+run `sync` to archive new files or `analytics --live` to read them directly.
 
-CastleStudio downloads the latest revision of each daily file in memory.
+Live queries download the latest revision of each daily file in memory.
 If the CTR column only shows dashes, read the message below the table.
 With incomplete coverage the CLI reports the number of available days
 and suggests a command for a continuous period when possible. It never

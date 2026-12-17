@@ -5,13 +5,12 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from google.auth.transport.requests import AuthorizedSession
 from rich import box
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from castlestudio import insights, reach, reports
+from castlestudio import history, insights, reach, reports
 
 FORMATS = {
     "VIDEO_ON_DEMAND": "Videos",
@@ -55,6 +54,7 @@ def add_commands(commands) -> None:
         help="Studio table already filtered to new viewers for the same dates",
     )
     add_ctr_unit(parser)
+    history.add_options(parser)
     parser.add_argument(
         "--show-raw-ctr",
         action="store_true",
@@ -210,7 +210,7 @@ def details(session, period, report, kinds, ctr_unit):
         for row in report.videos.get(kind, [])
     ]
     try:
-        titles = reports.video_titles(session, ids)
+        titles = session.titles(ids)
     except reports.ReportError as exc:
         titles = {key: f"https://www.youtube.com/watch?v={key}" for key in ids}
         report.warnings.append(f"Using video links. {exc}")
@@ -228,8 +228,8 @@ def details(session, period, report, kinds, ctr_unit):
     return titles, rates, ctr_error
 
 
-def run(args: argparse.Namespace, credentials) -> None:
-    with AuthorizedSession(credentials, max_refresh_attempts=0) as session:
+def run(args: argparse.Namespace) -> None:
+    with history.session(args) as session:
         if args.command == "setup-ctr":
             print(reach.setup_ctr(session))
             return
@@ -242,10 +242,13 @@ def run(args: argparse.Namespace, credentials) -> None:
         new_rates = (
             reach.new_viewer_ctr(args.new_viewers_csv) if args.new_viewers_csv else {}
         )
-        period = reports.report_period(session, args.days, args.end)
-        report = reports.statistics(
-            session, period, 0 if args.channel_only else args.limit
-        )
+        if isinstance(session, history.Local):
+            print(
+                f"Local history through {session.latest} · {session.title}",
+                file=sys.stderr,
+            )
+        period = session.period(args.days, args.end)
+        report = session.statistics(period, 0 if args.channel_only else args.limit)
         available = report.totals.keys() | report.videos.keys()
         if args.type:
             kinds = [FILTERS[args.type]]

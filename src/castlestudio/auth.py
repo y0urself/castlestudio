@@ -107,8 +107,8 @@ def login(client_file: Path, *, open_browser: bool = True) -> None:
     _save(credentials)
 
 
-def get_credentials() -> Credentials:
-    """Reuse the saved grant, refreshing it without opening a browser if needed."""
+def saved_credentials() -> Credentials:
+    """Read the local grant without refreshing it or contacting Google."""
     try:
         credentials = Credentials.from_authorized_user_file(str(TOKEN_FILE))
     except FileNotFoundError as exc:
@@ -121,6 +121,12 @@ def get_credentials() -> Credentials:
         ) from exc
 
     _check_grant(credentials)
+    return credentials
+
+
+def get_credentials() -> Credentials:
+    """Refresh the saved grant without opening a browser if needed."""
+    credentials = saved_credentials()
     if credentials.token_state != TokenState.FRESH:
         try:
             credentials.refresh(Request())

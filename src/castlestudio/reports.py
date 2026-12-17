@@ -179,6 +179,22 @@ def _query(session, period: Period, **options) -> list[dict]:
         raise ReportError("Invalid Analytics report columns.") from exc
 
 
+def channel_lifetime(published_at: str | None, end: date) -> Period:
+    """Match the channel creation instant to YouTube's reporting day."""
+    try:
+        created = datetime.fromisoformat(published_at or "")
+        if created.tzinfo is None:
+            raise ValueError
+        start = created.astimezone(PACIFIC).date()
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ReportError(
+            "Channel creation date unavailable. Choose a shorter period."
+        ) from exc
+    if start > end:
+        raise ReportError("The report ends before the channel was created.")
+    return Period(start, end)
+
+
 def custom_period(start: date, end: date | None) -> Period:
     """Validate inclusive dates before opening a Google session."""
     if end is None:
@@ -249,10 +265,13 @@ def _content_type(row: dict) -> str:
     )
 
 
-def daily_statistics(session, period: Period) -> dict[date, Stats]:
+def daily_statistics(
+    session, period: Period, *, video: str | None = None
+) -> dict[date, Stats]:
     """Keep gaps in the series distinct from days with measured zero views."""
     days = {}
-    for row in _query(session, period, dimensions="day"):
+    filters = {"filters": "video==" + video} if video else {}
+    for row in _query(session, period, dimensions="day", **filters):
         try:
             day = date.fromisoformat(row["day"])
         except (KeyError, TypeError, ValueError) as exc:
