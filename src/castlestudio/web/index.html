@@ -60,7 +60,6 @@
     <symbol id="click" viewBox="0 0 24 24"><path d="M9 9l5.5 13 1.8-5.7L22 14.5ZM6 6 3 3m7 1V1m4 5 3-3M4 10H1m5 4-3 3"/></symbol>
     <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/></symbol>
     <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
-    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-4v.4"/></symbol>
     <symbol id="short" viewBox="0 0 24 24"><path d="M5 5 15 1a4 4 0 0 1 4 7l-3 2 3 2a4 4 0 0 1 0 7L9 23a4 4 0 0 1-4-7l3-2-3-2a4 4 0 0 1 0-7Z"/><path d="m10 9 5 3-5 3z"/></symbol>
     <symbol id="post" viewBox="0 0 24 24"><path d="M4 3h16q2 0 2 2v12q0 2-2 2H9l-6 3v-3H2V5q0-2 2-2zM7 8h10M7 13h6"/></symbol>
@@ -95,16 +94,17 @@
       </div>
       <h1>Channel overview</h1>
       <div class="tools">
-        <label class="period"><svg><use href="#date"/></svg>
-          <select id="days" aria-label="Reporting period">
-            <option value="7">Last 7 days</option>
-            <option value="28" selected>Last 28 days</option>
-            <option value="90">Last 90 days</option>
-          </select>
-          <svg><use href="#down"/></svg>
-        </label>
-        <span id="dates"></span>
-        <button id="refresh" aria-label="Refresh data" title="Refresh data"><svg><use href="#refresh-icon"/></svg></button>
+        <div class="switch periods" role="group" aria-label="Reporting period">
+          <button data-period="7">7 days</button>
+          <button data-period="28">28 days</button>
+          <button data-period="90">90 days</button>
+          <button data-period="lifetime">Lifetime</button>
+        </div>
+        <div class="rangeDates">
+          <svg aria-hidden="true"><use href="#date"/></svg>
+          <span id="dates" aria-live="polite"></span>
+          <button id="refresh" aria-label="Refresh data" title="Refresh data"><svg><use href="#refresh-icon"/></svg></button>
+        </div>
       </div>
     </div>
   </section>
@@ -137,7 +137,7 @@
       </div>
       <section class="panel ranking">
         <div class="heading">
-          <h2>Top content</h2>
+          <div><h2>Top content</h2><span id="topPeriod"></span></div>
           <div id="tabs" role="group" aria-label="Filter content"></div>
           <button id="compare" aria-pressed="false">Compare CTR</button>
           <label class="search"><svg><use href="#search"/></svg><input type="search" placeholder="Search titles" id="searchTitles" aria-label="Search titles"></label>

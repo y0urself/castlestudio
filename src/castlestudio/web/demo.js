@@ -1,5 +1,7 @@
 // Fictional data only. This file is omitted from the live dashboard.
-function sampleReport(days) {
+function sampleReport(period) {
+  const lifetime = period === "lifetime";
+  const days = lifetime ? 410 : Number(period);
   const end = Date.UTC(2026, 11, 14);
   const iso = (i) => new Date(end - (days - i - 1) * 86400000).toISOString().slice(0, 10);
   const names = { VIDEO_ON_DEMAND: "Videos", SHORTS: "Shorts", POSTS: "Posts" };
@@ -14,17 +16,19 @@ function sampleReport(days) {
     const views =
       n >= 62
         ? pattern[n - 62]
-        : Math.round(810 + 245 * Math.sin(n * 0.8) + 146 * Math.sin(n * 0.34) + n * 5);
+        : Math.round(810 + 245 * Math.sin(n * 0.8) + 146 * Math.sin(n * 0.34) + Math.max(0, n) * 5);
     const engaged = Math.round(views * (0.53 + 0.096 * Math.sin(n * 0.844)));
     const hours = Math.round(engaged * (0.08 + 0.024 * Math.cos(n * 0.74)) * 60) / 60;
     const day = (daily[iso(i)] = { views, engaged, hours });
     for (const key of Object.keys(day)) total[key] += day[key];
   }
-  const previous = {
-    views: Math.round(total.views / 1.184),
-    engaged: Math.round(total.engaged / 1.127),
-    hours: total.hours / 1.216,
-  };
+  const previous = lifetime
+    ? null
+    : {
+        views: Math.round(total.views / 1.184),
+        engaged: Math.round(total.engaged / 1.127),
+        hours: total.hours / 1.216,
+      };
   const items = [];
   const formats = [];
   function group(key, views, engaged, hours, ctr, titles, weights) {

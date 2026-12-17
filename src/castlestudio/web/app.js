@@ -1,6 +1,8 @@
 const $ = (id) => document.getElementById(id);
 const demo = typeof sampleReport === "function";
 const dayMS = 86400000;
+const periodButtons = document.querySelectorAll("button[data-period]");
+let period = String(config.days);
 const overview = {
   title: "Title · details",
   views: "Views",
@@ -110,6 +112,9 @@ bindChoice("skin", "theme");
 bindChoice("mode", "mode");
 
 // Missing days split a line into segments. They are never plotted as zero.
+function dayPosition(index) {
+  return days === 1 ? 0.5 : index / (days - 1);
+}
 function series(key, max, width, height, left = 0, top = 0) {
   const segments = [];
   let points = [];
@@ -120,7 +125,7 @@ function series(key, max, width, height, left = 0, top = 0) {
       continue;
     }
     if (!points.length) segments.push(points);
-    points.push([left + (i * width) / (days - 1), top + height * (1 - value / max)]);
+    points.push([left + dayPosition(i) * width, top + height * (1 - value / max)]);
   }
   return segments;
 }
@@ -164,7 +169,7 @@ function drawCards() {
     svg("use", { href: "#tower-crown" }, crown);
     const head = element("div", null, "label");
     icon(symbol, head);
-    head.append(key === "ctr" ? "Thumbnail CTR" : fields[key]);
+    head.append(key === "ctr" ? "Thumbnail CTR" : overview[key]);
     const amount = element("strong", format(key, data.total[key]));
     const detail = element("div", null, "change");
     card.append(head, amount, detail);
@@ -183,7 +188,7 @@ function drawCards() {
           `vs prior ${days} days`,
         );
       } else {
-        detail.textContent = "No prior comparison";
+        detail.textContent = period === "lifetime" ? "Since channel creation" : "No prior comparison";
       }
       if (amount.textContent.length <= 8) {
         const spark = svg("svg", { viewBox: "0 0 94 44", class: "spark", "aria-hidden": true }, card);
@@ -244,15 +249,23 @@ function drawTrend() {
       step * i,
     );
   }
-  const ticks = Math.min(days - 1, Math.max(2, Math.floor(width / 85)), 6);
+  const longRange = days > 365;
+  const ticks = Math.min(days - 1, Math.max(1, Math.floor(width / (longRange ? 105 : 85))), 6);
   for (let i = 0; i <= ticks; i++) {
-    const index = Math.round((i * (days - 1)) / ticks);
-    const x = left + (width * index) / (days - 1);
+    const index = ticks ? Math.round((i * (days - 1)) / ticks) : 0;
+    const x = left + width * dayPosition(index);
+    const last = ticks > 0 && i === ticks;
     svg(
       "text",
-      { x: i === ticks ? w : x, y: h - 3, "text-anchor": i === ticks ? "end" : "middle" },
+      { x: last ? w : x, y: h - 3, "text-anchor": last ? "end" : "middle" },
       plot,
-    ).textContent = dateLabel(dates[index]);
+    ).textContent = longRange
+      ? new Date(dates[index]).toLocaleDateString("en-US", {
+          month: "short",
+          year: "numeric",
+          timeZone: "UTC",
+        })
+      : dateLabel(dates[index]);
   }
   const defs = svg("defs", {}, plot);
   for (const key of ["views", "engaged"]) {
@@ -267,7 +280,7 @@ function drawTrend() {
       svg(
         "circle",
         {
-          cx: left + width,
+          cx: left + width * dayPosition(days - 1),
           cy: top + height * (1 - last / max),
           fill: c,
           r: 3.7,
@@ -282,13 +295,13 @@ function drawTrend() {
 function showPoint(index) {
   if (!chart) return;
   const i = (chart.index = Math.min(days - 1, Math.max(0, index)));
-  const x = chart.left + (chart.width * i) / (days - 1);
+  const x = chart.left + chart.width * dayPosition(i);
   const row = data.daily[dates[i]];
   const tip = $("tip");
   tip.textContent =
     dateLabel(dates[i], true) +
     "\n" +
-    ["views", "engaged", "hours"].map((k) => fields[k] + "  " + format(k, row?.[k])).join("\n");
+    ["views", "engaged", "hours"].map((k) => overview[k] + "  " + format(k, row?.[k])).join("\n");
   $("point").hidden = tip.hidden = false;
   $("point").style.left = x + "px";
   tip.style.left =
@@ -490,7 +503,7 @@ $("searchTitles").oninput = () => {
 
 function display(report) {
   data = report;
-  days = Number($("days").value);
+  days = (Date.parse(data.end) - Date.parse(data.start)) / dayMS + 1;
   dates = Array.from({ length: days }, (_, i) =>
     new Date(Date.parse(data.start) + dayMS * i).toISOString().slice(0, 10),
   );
@@ -503,10 +516,13 @@ function display(report) {
   );
   if (!types.has(currentType)) currentType = "";
   pageIndex = 0;
+  $("topPeriod").textContent = period === "lifetime" ? "Lifetime" : "Last " + days + " days";
   $("dates").textContent =
-    dateLabel(data.start, data.start.slice(0, 4) !== data.end.slice(0, 4)) +
-    " – " +
-    dateLabel(data.end, true);
+    days === 1
+      ? dateLabel(data.start, true)
+      : dateLabel(data.start, data.start.slice(0, 4) !== data.end.slice(0, 4)) +
+        " – " +
+        dateLabel(data.end, true);
   $("channel").textContent = data.channel;
   $("status").hidden = true;
   $("report").hidden = false;
@@ -532,15 +548,19 @@ async function fetchReport(path) {
   return result;
 }
 async function load() {
-  $("refresh").disabled = $("days").disabled = true;
+  $("refresh").disabled = true;
+  $("dates").textContent = "";
+  for (const button of periodButtons) {
+    button.setAttribute("aria-pressed", button.dataset.period === period);
+    button.disabled = true;
+  }
   $("report").hidden = true;
   $("status").hidden = false;
   $("status").textContent = "Loading analytics and daily Reach reports…";
-  const n = Number($("days").value);
   try {
-    if (demo) display(sampleReport(n));
+    if (demo) display(sampleReport(period));
     else {
-      display(await fetchReport(n + ".json"));
+      display(await fetchReport(period + ".json"));
     }
   } catch (error) {
     $("status").hidden = false;
@@ -554,12 +574,17 @@ async function load() {
     retry.onclick = load;
     $("status").append(retry);
   } finally {
-    $("days").disabled = config.locked;
+    for (const button of periodButtons) button.disabled = config.locked;
     $("refresh").disabled = false;
   }
 }
-$("days").value = String(config.days);
-$("days").onchange = load;
+for (const button of periodButtons) {
+  button.onclick = () => {
+    if (period === button.dataset.period) return;
+    period = button.dataset.period;
+    load();
+  };
+}
 $("refresh").onclick = load;
 $("refresh").hidden = demo;
 $("demo").hidden = !demo;

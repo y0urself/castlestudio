@@ -4,7 +4,7 @@ import json
 import secrets
 import webbrowser
 from argparse import Namespace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
@@ -30,7 +30,15 @@ def add_command(commands) -> None:
         choices=("light", "dark"),
         help="Initial color mode (Castle defaults to dark, Standard to light)",
     )
-    parser.add_argument("--days", type=int, default=28, choices=PERIODS)
+    period = parser.add_mutually_exclusive_group()
+    period.add_argument("--days", type=int, default=28, choices=PERIODS)
+    period.add_argument(
+        "--lifetime",
+        action="store_const",
+        const=None,
+        dest="days",
+        help="Show analytics since channel creation",
+    )
     parser.add_argument("--end", type=date.fromisoformat, metavar="YYYY-MM-DD")
     analytics.add_ctr_unit(parser)
     parser.add_argument(
@@ -49,7 +57,23 @@ def _growth(stats: reports.Stats) -> dict:
     return {"gained": stats.gained, "perK": stats.subs_per_thousand}
 
 
-def load_report(days: int, args: Namespace) -> dict:
+def _lifetime(published_at: str | None, end: date) -> reports.Period:
+    """Match the channel creation instant to YouTube's reporting day."""
+    try:
+        created = datetime.fromisoformat(published_at or "")
+        if created.tzinfo is None:
+            raise ValueError
+        start = created.astimezone(reports.PACIFIC).date()
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise reports.ReportError(
+            "Channel creation date unavailable. Choose a shorter period."
+        ) from exc
+    if start > end:
+        raise reports.ReportError("The report ends before the channel was created.")
+    return reports.Period(start, end)
+
+
+def load_report(days: int | None, args: Namespace) -> dict:
     """Only send presentation data to the browser. OAuth stays in Python."""
     credentials = auth.get_credentials()
     info = channel.get_channel(credentials)
@@ -57,7 +81,9 @@ def load_report(days: int, args: Namespace) -> dict:
         reach.new_viewer_ctr(args.new_viewers_csv) if args.new_viewers_csv else {}
     )
     with AuthorizedSession(credentials, max_refresh_attempts=0) as session:
-        period = reports.report_period(session, days, args.end)
+        period = reports.report_period(session, days or 1, args.end)
+        if days is None:
+            period = _lifetime(info.published_at, period.end)
         report = reports.statistics(session, period, reports.RANKING_SIZE)
         warnings = report.warnings
         try:
@@ -65,13 +91,16 @@ def load_report(days: int, args: Namespace) -> dict:
         except reports.ReportError as exc:
             daily = {}
             warnings.append(f"Daily trend unavailable. {exc}")
-        try:
-            before = reports.Period(
-                period.start - timedelta(days=days), period.start - timedelta(days=1)
-            )
-            previous = _metrics(reports.channel_total(session, before))
-        except (reports.ReportError, OverflowError):
-            previous = None
+        previous = None
+        if days is not None:
+            try:
+                before = reports.Period(
+                    period.start - timedelta(days=days),
+                    period.start - timedelta(days=1),
+                )
+                previous = _metrics(reports.channel_total(session, before))
+            except (reports.ReportError, OverflowError):
+                pass
         titles, ctr, reason = analytics.details(
             session, period, report, report.videos, args.ctr_unit
         )
@@ -166,7 +195,9 @@ def page(args: Namespace) -> bytes:
         "SCRIPT": asset("app.js"),
         "INSIGHTS": asset("insights.js"),
         "DEMO": asset("demo.js") if args.demo else "",
-        "CONFIG": json.dumps({"days": args.days, "locked": bool(args.new_viewers_csv)}),
+        "CONFIG": json.dumps(
+            {"days": args.days or "lifetime", "locked": bool(args.new_viewers_csv)}
+        ),
     }.items():
         html = html.replace("<!--" + marker + "-->", value)
     return html.encode()
@@ -177,8 +208,8 @@ def make_server(args: Namespace) -> ThreadingHTTPServer:
     path = "/" + secrets.token_urlsafe(24) + "/"
     html = page(args)
     lock = Lock()
-    ranges = (args.days,) if args.new_viewers_csv else PERIODS
-    routes = {f"{path}{days}.json": days for days in ranges}
+    ranges = (args.days,) if args.new_viewers_csv else (*PERIODS, None)
+    routes = {f"{path}{days or 'lifetime'}.json": days for days in ranges}
 
     # Only the latest snapshot per range remains accessible. A refresh can
     # move the date window or reorder the ranking, even for the same range.

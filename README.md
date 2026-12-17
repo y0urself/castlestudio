@@ -103,9 +103,17 @@ Changing the appearance preserves filters and does not fetch another report.
 When browser storage is available, both choices survive a reload at the same
 address. Each server launch uses a new local URL.
 
-Choose 7, 28 or 90 days. The cards compare the channel
-with the preceding period of equal length. Missing days leave gaps in the
-chart. Filter the table by format to see its totals, then sort by any column
+Choose **7 days**, **28 days**, **90 days** or **Lifetime**. The same dates
+apply to the cards, chart, Top content and video details. Fixed windows
+compare against the preceding period of equal length.
+
+`uv run castlestudio dashboard --lifetime` starts at channel creation
+(Pacific time) and ends on the latest available reporting day or `--end`.
+A video's row covers its available history within that range. Lifetime has
+no prior comparison. Missing days leave gaps in the chart. Thumbnail CTR
+requires Reach reports for every day, even for Lifetime.
+
+Filter the table by format to see its totals, then sort by any column
 or search by title. The table covers the top 200 items across formats.
 
 Sort **Subs / 1K** to find videos that gained the most subscribers per
