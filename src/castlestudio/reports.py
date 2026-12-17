@@ -227,6 +227,29 @@ def _content_type(row: dict) -> str:
     )
 
 
+def daily_statistics(session, period: Period) -> dict[date, Stats]:
+    """Keep gaps in the series distinct from days with measured zero views."""
+    days = {}
+    for row in _query(session, period, dimensions="day"):
+        try:
+            day = date.fromisoformat(row["day"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ReportError("Invalid daily Analytics report.") from exc
+        if not period.start <= day <= period.end or day in days:
+            raise ReportError("Unexpected day in Analytics report.")
+        days[day] = _stats(row)
+    return days
+
+
+def channel_total(session, period: Period) -> Stats:
+    rows = _query(session, period)
+    if not rows:
+        raise ReportError("No channel analytics for this period.")
+    if len(rows) != 1:
+        raise ReportError("Expected a single channel total.")
+    return _stats(rows[0])
+
+
 def _format_totals(session, period: Period, warnings: list[str]) -> dict[str, Stats]:
     try:
         rows = _query(session, period, dimensions="creatorContentType")
@@ -289,12 +312,7 @@ def _ranking(session, period: Period, warnings: list[str]) -> list[dict]:
 
 def statistics(session, period: Period, limit: int) -> Report:
     # Both levels of totals include videos outside the ranking.
-    channel = _query(session, period)
-    if not channel:
-        raise ReportError("No channel analytics for this period.")
-    if len(channel) != 1:
-        raise ReportError("Expected a single channel total.")
-    total = _stats(channel[0])
+    total = channel_total(session, period)
     warnings = []
     totals = _format_totals(session, period, warnings)
 

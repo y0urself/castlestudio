@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en" data-skin="<!--SKIN-->" data-mode="<!--MODE-->">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CastleStudio · Channel analytics</title>
+  <style><!--CSS--></style>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="stone-face" x2="0" y2="1">
+        <stop stop-color="#cbd3dd"/><stop offset="1" stop-color="#99a5b5"/>
+      </linearGradient>
+      <linearGradient id="stone-ledge">
+        <stop stop-color="#8592a4"/><stop offset=".48" stop-color="#dce2e9"/><stop offset="1" stop-color="#a5b0bf"/>
+      </linearGradient>
+      <g id="merlon">
+        <path fill="url(#stone-face)" d="M1 3h26v19H1z"/>
+        <path fill="#76849a" d="M22 4h5v17h-5z"/>
+        <path fill="#e0e6ec" d="M1 4h2v16H1z"/>
+        <path fill="#68778c" d="M1 4h26v2H1zM1 13h26v1H1z"/>
+        <path fill="url(#stone-ledge)" d="M0 1h28v3H0z"/>
+        <path stroke="#ecf0f3" d="M1 .5h26"/>
+      </g>
+      <g id="watch-post">
+        <use href="#merlon"/>
+        <path fill="#152238" d="M11 20V10l3-3 3 3v10z"/>
+        <path fill="#ffce72" d="M13 18v-7l1-1 1 1v7z"/>
+      </g>
+      <g id="corbel">
+        <path fill="#465469" d="M0 31h16l-3 9H3z"/>
+        <path fill="#8796a9" d="M1 31h13v5H1zM3 36h9v3H3z"/>
+        <path fill="#b8c5d5" d="M1 31h2v5H1zM3 36h2v3H3z"/>
+      </g>
+    </defs>
+    <symbol id="tower-crown" viewBox="0 0 280 40" preserveAspectRatio="none">
+      <use href="#watch-post"/><use href="#watch-post" x="252"/>
+      <use href="#merlon" x="42" y="3"/><use href="#merlon" x="84" y="3"/>
+      <use href="#merlon" x="126" y="3"/><use href="#merlon" x="168" y="3"/>
+      <use href="#merlon" x="210" y="3"/>
+      <path fill="url(#stone-face)" d="M1 20h278v10H1z"/>
+      <path stroke="#ebf0f3" d="M28 20h14m28 0h14m28 0h14m28 0h14m28 0h14m28 0h14"/>
+      <path stroke="#748195" d="M35 21v8m42 0v-8m42 0v8m42 0v-8m42 0v8m42 0v-8"/>
+      <path fill="#4b596d" d="M1 28h278l-5 7H6z"/>
+      <use href="#corbel" x="6"/><use href="#corbel" x="48"/><use href="#corbel" x="90"/>
+      <use href="#corbel" x="132"/><use href="#corbel" x="174"/><use href="#corbel" x="216"/>
+      <use href="#corbel" x="258"/>
+      <path fill="url(#stone-ledge)" d="M0 29h280v3H0z"/>
+      <path stroke="#e1e6ea" d="M1 29h278"/>
+    </symbol>
+    <symbol id="castle" viewBox="0 0 24 24"><path d="M2 21V7h3v3h3V4l4-3 4 3v6h3V7h3v14h-8v-4a2 2 0 0 0-4 0v4zM12 6v3"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v2.5m0 17V23M1 12h2.5m17 0H23M4.2 4.2 6 6m12 12 1.8 1.8M4.2 19.8 6 18M18 6l1.8-1.8"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9.2 9.2 0 1 1 10 3a8 8 0 0 0 11 11Z"/></symbol>
+    <symbol id="date" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12 -4 22 12 12 28 2 12Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M10 8l6 4-6 4z"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="click" viewBox="0 0 24 24"><path d="M9 9l5.5 13 1.8-5.7L22 14.5ZM6 6 3 3m7 1V1m4 5 3-3M4 10H1m5 4-3 3"/></symbol>
+    <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-4v.4"/></symbol>
+    <symbol id="short" viewBox="0 0 24 24"><path d="M5 5 15 1a4 4 0 0 1 4 7l-3 2 3 2a4 4 0 0 1 0 7L9 23a4 4 0 0 1-4-7l3-2-3-2a4 4 0 0 1 0-7Z"/><path d="m10 9 5 3-5 3z"/></symbol>
+    <symbol id="post" viewBox="0 0 24 24"><path d="M4 3h16q2 0 2 2v12q0 2-2 2H9l-6 3v-3H2V5q0-2 2-2zM7 8h10M7 13h6"/></symbol>
+    <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="M7 17 18 6M8 6h10v10"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <div class="brand">
+        <svg viewBox="0 0 42 46" aria-hidden="true"><path fill="currentColor" d="M1 4 21 0l20 4v17q0 14-20 24Q1 35 1 21z"/>
+          <path fill="var(--bar)" d="m4 6 17-3 17 3v15q0 12-17 21Q4 33 4 21z"/>
+          <path fill="currentColor" d="M8 12h4v4h4V9h3v3h4V9h3v7h4v-4h4v8l-2 2v6l-7 6v-9a4 4 0 0 0-8 0v9l-7-6v-6l-2-2z"/></svg>
+        CastleStudio
+      </div>
+      <div class="appearance">
+        <div class="switch skins" role="group" aria-label="Dashboard skin">
+          <button data-theme="castle"><svg aria-hidden="true"><use href="#castle"/></svg>Castle</button>
+          <button data-theme="standard"><svg aria-hidden="true"><use href="#grid"/></svg>Standard</button>
+        </div>
+        <div class="switch modes" role="group" aria-label="Color mode">
+          <button data-mode="light" aria-label="Light" title="Light"><svg aria-hidden="true"><use href="#sun"/></svg><span>Light</span></button>
+          <button data-mode="dark" aria-label="Dark" title="Dark"><svg aria-hidden="true"><use href="#moon"/></svg><span>Dark</span></button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <section class="hero">
+    <div class="scene"><!--SCENE--></div>
+    <div class="wrap intro">
+      <div class="channel"><svg viewBox="0 0 24 18" aria-hidden="true"><rect y="1" width="24" height="16" rx="5" fill="#ee5250"/><path fill="white" d="m10 5 6 4-6 4z"/></svg>
+        <span id="channel">YouTube</span><span id="demo" hidden>Demo data</span>
+      </div>
+      <h1>Channel overview</h1>
+      <div class="tools">
+        <label class="period"><svg><use href="#date"/></svg>
+          <select id="days" aria-label="Reporting period">
+            <option value="7">Last 7 days</option>
+            <option value="28" selected>Last 28 days</option>
+            <option value="90">Last 90 days</option>
+          </select>
+          <svg><use href="#down"/></svg>
+        </label>
+        <span id="dates"></span>
+        <button id="refresh" aria-label="Refresh data" title="Refresh data"><svg><use href="#refresh-icon"/></svg></button>
+      </div>
+    </div>
+  </section>
+  <main class="wrap">
+    <div id="status" role="status">Loading channel data…</div>
+    <div id="report" hidden>
+      <section id="metrics" aria-label="Channel metrics"></section>
+      <div id="notes" hidden></div>
+      <div class="charts">
+        <section class="panel trend">
+          <div class="heading">
+            <h2>Daily performance</h2>
+            <div class="legend" role="group" aria-label="Chart series">
+              <button data-series="views" aria-pressed="true"><i></i>Views</button>
+              <button data-series="engaged" aria-pressed="true"><i></i>Engaged views</button>
+            </div>
+          </div>
+          <div id="trend" tabindex="0" role="group" aria-label="Daily trend. Use arrow keys to inspect dates.">
+            <svg id="plot" aria-hidden="true"></svg>
+            <div id="point" hidden></div><div id="tip" role="status" hidden></div>
+          </div>
+        </section>
+        <section class="panel mix">
+          <h2>Views by format</h2>
+          <div class="split">
+            <div id="donut"><b id="sum"></b><span>Views</span></div>
+            <div id="formats"></div>
+          </div>
+        </section>
+      </div>
+      <section class="panel ranking">
+        <div class="heading">
+          <h2>Top content</h2>
+          <div id="tabs" role="group" aria-label="Filter content"></div>
+          <label class="search"><svg><use href="#search"/></svg><input type="search" placeholder="Search titles" id="searchTitles" aria-label="Search titles"></label>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead><tr id="columns"></tr></thead>
+            <tbody id="subtotal"></tbody>
+            <tbody id="results"></tbody>
+          </table>
+        </div>
+        <div class="paging"><span id="count" aria-live="polite"></span>
+          <button id="prev" aria-label="Previous page">‹</button>
+          <button id="next" aria-label="Next page">›</button>
+        </div>
+      </section>
+      <footer id="footer"></footer>
+    </div>
+  </main>
+  <script>
+    const config = <!--CONFIG-->;
+    <!--DEMO-->
+    <!--SCRIPT-->
+  </script>
+</body>
+</html>
