@@ -65,6 +65,18 @@ YouTube [rounds subscriber counts down to three significant figures](https://dev
 If YouTube omits the count, CastleStudio displays `unavailable`. Only public
 videos count towards the video total.
 
+## Compare video performance
+
+```sh
+uv run castlestudio analytics --days 28
+```
+
+See your channel total, then compare regular videos and Shorts in separate
+sections with their own totals and top ten by views. Use `--type videos` or
+`--type shorts` to focus on one format. The [analytics guide](docs/analytics.md)
+covers engaged views, watch hours, thumbnail CTR and optional CSV data for
+new viewers.
+
 ## Development
 
 Run the same checks as CI. Tests use temporary credentials and require no

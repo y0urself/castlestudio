@@ -4,7 +4,7 @@ import argparse
 from importlib.metadata import version
 from pathlib import Path
 
-from castlestudio import auth, channel
+from castlestudio import analytics, auth, channel, reports
 
 
 def _print_channel(info: channel.Channel) -> None:
@@ -27,6 +27,7 @@ def main(argv: list[str] | None = None) -> None:
         "--version", action="version", version=f"%(prog)s {version('castlestudio')}"
     )
     commands = parser.add_subparsers(dest="command")
+    analytics.add_commands(commands)
     commands.add_parser(
         "channel",
         help="Show the signed-in channel and its statistics",
@@ -53,9 +54,16 @@ def main(argv: list[str] | None = None) -> None:
     if args.command is None:
         parser.print_help()
         return
+    if args.command == "analytics":
+        if args.days < 1:
+            parser.error("--days must be positive")
+        if not 1 <= args.limit <= 200:
+            parser.error("--limit must be between 1 and 200")
 
     try:
-        if args.command == "channel":
+        if args.command in ("analytics", "setup-ctr"):
+            analytics.run(args, auth.get_credentials())
+        elif args.command == "channel":
             _print_channel(channel.get_channel(auth.get_credentials()))
         elif args.action == "login":
             auth.login(args.client_secrets, open_browser=not args.no_browser)
@@ -63,7 +71,7 @@ def main(argv: list[str] | None = None) -> None:
         elif args.action == "status":
             auth.get_credentials()
             print("YouTube credentials available.")
-    except (auth.AuthError, channel.ChannelError) as exc:
+    except (auth.AuthError, channel.ChannelError, reports.ReportError) as exc:
         parser.exit(1, f"castlestudio: {exc}\n")
     except KeyboardInterrupt:
         parser.exit(130, "Cancelled.\n")
