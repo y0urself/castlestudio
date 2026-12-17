@@ -390,19 +390,12 @@ main.wrap {
   margin-top: -36px;
   padding-bottom: 38px;
 }
-#status,
-#notes {
+#status {
   padding: 16px 21px;
   border-radius: var(--radius);
   background: var(--panel);
   border: 1px solid var(--frame);
   color: var(--second);
-}
-#notes {
-  margin-top: 16px;
-  font-size: 13px;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
 }
 #status button {
   padding-left: 12px;
@@ -1352,9 +1345,28 @@ footer {
 #results td a:hover svg {
   color: var(--accent);
 }
-body:has(#video[open]) {
+body:has(dialog[open]) {
   overflow: hidden;
 }
+.ctrHelp {
+  margin-left: 9px;
+  padding: 4px 7px;
+  gap: 5px;
+  font:
+    600 12px/1.4 system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  vertical-align: middle;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+  border-radius: 6px;
+}
+#notesButton {
+  color: var(--accent);
+  font-weight: 600;
+  margin-right: 10px;
+}
+#notes,
 #video {
   padding: 0;
   width: min(940px, 96vw);
@@ -1367,6 +1379,33 @@ body:has(#video[open]) {
   box-shadow: 0 18px 90px #070d1d56;
   overscroll-behavior: contain;
 }
+#notes {
+  padding: 24px;
+  width: min(440px, 94vw);
+  overflow-wrap: anywhere;
+}
+#notes p {
+  color: var(--second);
+}
+#notes form {
+  text-align: right;
+}
+#notes button {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 600;
+  padding: 8px 18px;
+  border-radius: 7px;
+}
+@media (max-width: 520px) {
+  .ctrHelp {
+    padding: 3px;
+    margin-left: 3px;
+    gap: 3px;
+    font-size: 11px;
+  }
+}
+#notes::backdrop,
 #video::backdrop {
   background: #061223a6;
   backdrop-filter: blur(3px);

@@ -73,6 +73,15 @@ def setup_ctr(session) -> str:
     return schedule(session, REACH, "Reach")
 
 
+class IncompleteCoverage(ReportError):
+    """Report a gap without requiring the dashboard to parse a CLI command."""
+
+    def __init__(self, name: str, available: int, required: int, hint: str):
+        self.available = available
+        self.required = required
+        super().__init__(f"{name} reports cover {available}/{required} days. {hint}")
+
+
 def _downloads(session, job_id: str, period: Period, name: str) -> dict[date, str]:
     # The latest backfill supersedes earlier files for the same reporting day.
     newest = {}
@@ -105,9 +114,7 @@ def _downloads(session, job_id: str, period: Period, name: str) -> dict[date, st
                 if name == "Reach"
                 else f"Available coverage ends on {end} ({best} consecutive days)."
             )
-        raise ReportError(
-            f"{name} reports cover {len(files)}/{period.days} days. {hint}"
-        )
+        raise IncompleteCoverage(name, len(files), period.days, hint)
     return files
 
 
