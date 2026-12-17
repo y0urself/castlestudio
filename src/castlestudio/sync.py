@@ -15,6 +15,11 @@ def add_command(commands):
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
+        "--daily",
+        action="store_true",
+        help="Sync now and every 24 hours, retrying failures after an hour",
+    )
+    mode.add_argument(
         "--full",
         action="store_true",
         help="Recheck historical Analytics and all available files",
@@ -183,6 +188,19 @@ def _update(db, session, info, credentials, full):
 
 
 def run(args):
+    if not args.daily:
+        return _once(args)
+    while True:
+        try:
+            _once(args)
+        except (auth.AuthError, channel.ChannelError, reports.ReportError) as exc:
+            print(f"Sync failed. {exc} Retrying in one hour.", file=sys.stderr)
+            time.sleep(3600)
+        else:
+            time.sleep(24 * 3600)
+
+
+def _once(args):
     try:
         if args.clear:
             history.clear()

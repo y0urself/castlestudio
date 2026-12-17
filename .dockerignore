@@ -1,0 +1,11 @@
+# Allow only the package and inputs needed to build it.
+**
+!.python-version
+!pyproject.toml
+!uv.lock
+!README.md
+!src/castlestudio/*.py
+!src/castlestudio/web/*.html
+!src/castlestudio/web/*.css
+!src/castlestudio/web/*.js
+!src/castlestudio/web/*.svg

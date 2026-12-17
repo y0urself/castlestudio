@@ -101,6 +101,20 @@ database or `--live` to query YouTube directly, including relative retention.
 Before the first sync the default is live. See [local history](docs/history.md)
 for storage, refresh, coverage and deletion.
 
+## Run with Docker Compose
+
+After signing in on the host, start the daily sync and the offline dashboard.
+
+```sh
+docker compose up -d --build
+docker compose logs --tail 5 dashboard
+```
+
+Open the private link from the logs. Compose reuses your login and SQLite
+history on the host and publishes the dashboard on `127.0.0.1:8765`.
+See [Docker Compose](docs/containers.md) for Windows, Linux, alternate
+ports and a demo without credentials.
+
 ## Open the dashboard
 
 Try both skins offline with fictional data. This requires no Google account.

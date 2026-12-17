@@ -11,8 +11,8 @@ uv run castlestudio analytics --offline --days 28
 uv run castlestudio dashboard --offline
 ```
 
-Run `sync` daily to collect new files. CastleStudio installs no scheduled
-task. An existing dashboard reads a new SQLite snapshot on refresh.
+Run `sync` to collect new files once, or keep `sync --daily` running for
+automatic updates. [Docker Compose](containers.md) starts this worker for you. An existing dashboard reads a new SQLite snapshot on refresh.
 Restart a dashboard opened before the first sync to switch it to local mode.
 A **Local** badge identifies the source.
 
