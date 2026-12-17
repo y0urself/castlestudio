@@ -65,27 +65,38 @@ function dateLabel(date, year = false) {
     year: year ? "numeric" : undefined,
   });
 }
-function skin(theme) {
-  document.documentElement.dataset.skin = theme;
-  for (const button of document.querySelectorAll("[data-theme]")) {
-    button.setAttribute("aria-pressed", button.dataset.theme === theme);
+function bindChoice(setting, attribute) {
+  const root = document.documentElement.dataset;
+  const buttons = [...document.querySelectorAll(`button[data-${attribute}]`)];
+  const key = "castlestudio." + setting;
+  function select(value) {
+    root[setting] = value;
+    for (const button of buttons) {
+      button.setAttribute("aria-pressed", button.dataset[attribute] === value);
+    }
   }
+
+  let initial = root[setting];
   try {
-    localStorage.setItem("castlestudio.skin", theme);
+    const saved = localStorage.getItem(key);
+    if (buttons.some((button) => button.dataset[attribute] === saved)) initial = saved;
   } catch {
-    /* Optional, e.g. local preview. */
+    // The offline demo also works without browser storage.
+  }
+  select(initial);
+  for (const button of buttons) {
+    button.onclick = () => {
+      select(button.dataset[attribute]);
+      try {
+        localStorage.setItem(key, root[setting]);
+      } catch {
+        // Keep the choice for this page only.
+      }
+    };
   }
 }
-for (const button of document.querySelectorAll("[data-theme]"))
-  button.onclick = () => skin(button.dataset.theme);
-let initialSkin = config.skin;
-try {
-  const saved = localStorage.getItem("castlestudio.skin");
-  if (["castle", "standard"].includes(saved)) initialSkin = saved;
-} catch {
-  /* Storage is optional. */
-}
-skin(initialSkin);
+bindChoice("skin", "theme");
+bindChoice("mode", "mode");
 
 // Missing days split a line into segments. They are never plotted as zero.
 function series(key, max, width, height, left = 0, top = 0) {

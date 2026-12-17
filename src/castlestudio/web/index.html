@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-skin="castle">
+<html lang="en" data-skin="<!--SKIN-->" data-mode="<!--MODE-->">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -51,6 +51,8 @@
     </symbol>
     <symbol id="castle" viewBox="0 0 24 24"><path d="M2 21V7h3v3h3V4l4-3 4 3v6h3V7h3v14h-8v-4a2 2 0 0 0-4 0v4zM12 6v3"/></symbol>
     <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v2.5m0 17V23M1 12h2.5m17 0H23M4.2 4.2 6 6m12 12 1.8 1.8M4.2 19.8 6 18M18 6l1.8-1.8"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9.2 9.2 0 1 1 10 3a8 8 0 0 0 11 11Z"/></symbol>
     <symbol id="date" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></symbol>
     <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12 -4 22 12 12 28 2 12Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M10 8l6 4-6 4z"/></symbol>
@@ -73,9 +75,15 @@
           <path fill="currentColor" d="M8 12h4v4h4V9h3v3h4V9h3v7h4v-4h4v8l-2 2v6l-7 6v-9a4 4 0 0 0-8 0v9l-7-6v-6l-2-2z"/></svg>
         CastleStudio
       </div>
-      <div class="skins" role="group" aria-label="Dashboard skin">
-        <button data-theme="castle" aria-pressed="true"><svg><use href="#castle"/></svg>Castle</button>
-        <button data-theme="standard" aria-pressed="false"><svg><use href="#grid"/></svg>Standard</button>
+      <div class="appearance">
+        <div class="switch skins" role="group" aria-label="Dashboard skin">
+          <button data-theme="castle"><svg aria-hidden="true"><use href="#castle"/></svg>Castle</button>
+          <button data-theme="standard"><svg aria-hidden="true"><use href="#grid"/></svg>Standard</button>
+        </div>
+        <div class="switch modes" role="group" aria-label="Color mode">
+          <button data-mode="light" aria-label="Light" title="Light"><svg aria-hidden="true"><use href="#sun"/></svg><span>Light</span></button>
+          <button data-mode="dark" aria-label="Dark" title="Dark"><svg aria-hidden="true"><use href="#moon"/></svg><span>Dark</span></button>
+        </div>
       </div>
     </div>
   </header>

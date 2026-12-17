@@ -113,8 +113,20 @@ The dashboard opens in your browser and listens only on `127.0.0.1`.
 Google credentials stay in Python. Use `--no-browser` to open the printed
 URL yourself. Keep the terminal open and press Ctrl+C to stop the server.
 
-Switch between **Castle** and **Standard** in the header, or start with
-`--skin standard`. Choose 7, 28 or 90 days. The cards compare the channel
+Choose **Castle** or **Standard** and independently select **Light** or
+**Dark** in the header. Castle starts dark and Standard starts light.
+For example, start Castle in daylight or Standard in dark mode with
+
+```sh
+uv run castlestudio dashboard --skin castle --mode light
+uv run castlestudio dashboard --skin standard --mode dark
+```
+
+Changing the appearance preserves filters and does not fetch another report.
+When browser storage is available, both choices survive a reload at the same
+address. Each server launch uses a new local URL.
+
+Choose 7, 28 or 90 days. The cards compare the channel
 with the preceding period of equal length. Missing days leave gaps in the
 chart. Filter the table by format to see its totals, then sort by any column
 or search by title. The table covers the top 200 items across formats.

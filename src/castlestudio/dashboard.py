@@ -24,6 +24,11 @@ def add_command(commands) -> None:
         "--no-browser", action="store_true", help="Only print the local URL"
     )
     parser.add_argument("--skin", choices=("castle", "standard"), default="castle")
+    parser.add_argument(
+        "--mode",
+        choices=("light", "dark"),
+        help="Initial color mode (Castle defaults to dark, Standard to light)",
+    )
     parser.add_argument("--days", type=int, default=28, choices=PERIODS)
     parser.add_argument("--end", type=date.fromisoformat, metavar="YYYY-MM-DD")
     analytics.add_ctr_unit(parser)
@@ -125,13 +130,13 @@ def page(args: Namespace) -> bytes:
 
     html = asset("index.html")
     for marker, value in {
+        "SKIN": args.skin,
+        "MODE": args.mode or ("dark" if args.skin == "castle" else "light"),
         "CSS": asset("style.css"),
         "SCENE": asset("castle.svg"),
         "SCRIPT": asset("app.js"),
         "DEMO": asset("demo.js") if args.demo else "",
-        "CONFIG": json.dumps(
-            {"skin": args.skin, "days": args.days, "locked": bool(args.new_viewers_csv)}
-        ),
+        "CONFIG": json.dumps({"days": args.days, "locked": bool(args.new_viewers_csv)}),
     }.items():
         html = html.replace("<!--" + marker + "-->", value)
     return html.encode()

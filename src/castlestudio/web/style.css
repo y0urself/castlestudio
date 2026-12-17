@@ -8,6 +8,7 @@
   --stone-light: #dce3eb;
   --stone: #aab5c4;
   --stone-shadow: #74839b;
+  --hero: #0e1a2e;
   --bg: #0b1525;
   --bar: #0e192c;
   --panel: #121f34;
@@ -29,7 +30,7 @@
   --weight: 500;
   --shadow: 0 6px 12px #02091112;
 }
-[data-skin="standard"] {
+:root[data-mode="light"] {
   color-scheme: light;
   --bg: #f4f6fb;
   --bar: #fff;
@@ -39,18 +40,55 @@
   --frame: #dce3ee;
   --ink: #172846;
   --second: #405371;
-  --muted: #60718c;
+  --muted: #536580;
   --accent: #315dde;
   --tint: #e7efff;
-  --blue: #159c95;
-  --red: #d66b51;
+  --blue: #087c78;
+  --red: #b94531;
   --green: #047c5a;
   --purple: #8551bf;
   --accent-ink: white;
+  --shadow: 0 3px 9px #29488106;
+}
+[data-skin="standard"] {
   --display: inherit;
   --radius: 16px;
   --weight: 650;
-  --shadow: 0 3px 9px #29488106;
+}
+[data-skin="standard"][data-mode="dark"] {
+  --bg: #10141d;
+  --bar: #191f2c;
+  --panel: #1b2230;
+  --field: #121926;
+  --line: #303b4e;
+  --frame: #41506a;
+  --ink: #edf2ff;
+  --second: #cbd6e8;
+  --muted: #a4b2cb;
+  --accent: #90afff;
+  --accent-ink: #0e2150;
+  --tint: #25385d;
+  --blue: #50d7c8;
+  --red: #ff947a;
+  --purple: #c5a5ff;
+}
+[data-skin="castle"][data-mode="light"] {
+  --hero: #eef5f8;
+  --bg: #f3f1ea;
+  --bar: #fffdf7;
+  --panel: #fffefa;
+  --field: #f6f5f0;
+  --line: #dbdcd8;
+  --frame: #c6ccd1;
+  --ink: #182b44;
+  --second: #31455b;
+  --muted: #506078;
+  --accent: var(--roof-red);
+  --tint: #f7e4dc;
+  --blue: #096f78;
+  --red: #916011;
+  --purple: #654993;
+  --shadow: 0 4px 12px #24364e0c;
 }
 body {
   margin: 0;
@@ -146,7 +184,8 @@ header {
 .bar,
 .heading,
 .tools,
-.skins,
+.appearance,
+.switch,
 .brand,
 .channel,
 .legend,
@@ -174,13 +213,16 @@ header {
   width: 36px;
   color: var(--accent);
 }
-.skins {
+.appearance {
+  gap: 12px;
+}
+.switch {
   border: 1px solid var(--frame);
   background: var(--field);
   border-radius: 9px;
   padding: 3px;
 }
-.skins button {
+.switch button {
   font-size: 13px;
   font-weight: 550;
   min-height: 31px;
@@ -188,7 +230,7 @@ header {
   border-radius: 6px;
   color: var(--second);
 }
-.skins button[aria-pressed="true"] {
+.switch button[aria-pressed="true"] {
   color: var(--accent-ink);
   background: var(--accent);
 }
@@ -198,7 +240,7 @@ header {
   box-shadow: inset 0 1px #ed6558;
 }
 .hero {
-  background: #0e1a2e;
+  background: var(--hero);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -208,6 +250,27 @@ header {
   inset: 0;
   z-index: -1;
   pointer-events: none;
+}
+.scene #fade stop {
+  stop-color: var(--hero);
+}
+[data-mode="light"] .scene {
+  --sky-top: #8fc6eb;
+  --sky-middle: #c1e1f4;
+  --sky-low: #ffefd0;
+  --sky-horizon: #fff9db;
+  --sun: #fff9d8;
+  --stars: 0;
+  --day-clouds: 1;
+  --cloud: white;
+  --peaks: #92aeca;
+  --snow: #f0f6ff;
+  --foothills: #739caa;
+  --far-woods: #679188;
+  --woods: #427976;
+  --foreground: #30595f;
+  --hill: #547a71;
+  --windows: #465e76;
 }
 .scene svg {
   position: absolute;
@@ -220,7 +283,7 @@ header {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(0deg, #0b1525 0%, transparent 23%);
+  background: linear-gradient(0deg, var(--bg) 0%, transparent 23%);
 }
 .intro {
   padding: 32px 0 70px;
@@ -737,8 +800,8 @@ footer {
   }
   .scene:after {
     background:
-      linear-gradient(90deg, #0e1a2e 8%, transparent 66%),
-      linear-gradient(0deg, #0b1525, transparent 23%), linear-gradient(#0e1a2e 7%, transparent 40%);
+      linear-gradient(90deg, var(--hero) 8%, transparent 66%),
+      linear-gradient(0deg, var(--bg), transparent 23%), linear-gradient(var(--hero) 7%, transparent 40%);
   }
   .charts {
     grid-template-columns: 1fr 250px;
@@ -830,10 +893,16 @@ footer {
   }
   .scene:after {
     background:
-      linear-gradient(90deg, #0e1a2e 1%, #0e1a2e9e 51%, transparent 90%),
-      linear-gradient(0deg, #0b1525, transparent 36%), linear-gradient(#0e1a2e 22%, transparent 40%);
+      linear-gradient(90deg, var(--hero) 1%, color-mix(in srgb, var(--hero) 62%, transparent) 51%, transparent 90%),
+      linear-gradient(0deg, var(--bg), transparent 36%), linear-gradient(var(--hero) 22%, transparent 40%);
   }
-  .skins button {
+  .appearance {
+    gap: 6px;
+  }
+  .modes span {
+    display: none;
+  }
+  .switch button {
     font-size: 12px;
     padding: 2px 8px;
     gap: 5px;
@@ -896,10 +965,10 @@ footer {
     font-size: 12px;
   }
   [data-skin="castle"] #dates {
-    color: #edf2f7;
+    color: var(--ink);
     text-shadow:
-      0 1px 3px #0b1525,
-      0 0 6px #0b1525;
+      0 1px 3px var(--bg),
+      0 0 6px var(--bg);
   }
   .stat {
     padding: 14px 13px;
@@ -916,7 +985,7 @@ footer {
   .bar .brand svg {
     width: 24px;
   }
-  .skins button {
+  .switch button {
     padding-inline: 9px;
   }
   .skins button svg {
@@ -929,9 +998,9 @@ footer {
   }
   .scene:after {
     background:
-      linear-gradient(90deg, #0e1a2e 3%, #0e1a2ed9 35%, transparent 91%),
-      linear-gradient(0deg, #0b1525 15%, #0b1525cd 32%, transparent 55%),
-      linear-gradient(#0e1a2e 18%, transparent 29%);
+      linear-gradient(90deg, var(--hero) 3%, color-mix(in srgb, var(--hero) 85%, transparent) 35%, transparent 91%),
+      linear-gradient(0deg, var(--bg) 15%, color-mix(in srgb, var(--bg) 80%, transparent) 32%, transparent 55%),
+      linear-gradient(var(--hero) 18%, transparent 29%);
   }
   .intro h1,
   [data-skin="standard"] h1 {
@@ -1006,12 +1075,37 @@ footer {
     width: 27px;
   }
 }
+@media (max-width: 420px) {
+  .bar {
+    flex-direction: column;
+    height: auto;
+    gap: 8px;
+    padding-block: 10px;
+  }
+  .modes span {
+    display: inline;
+  }
+  .appearance {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .switch {
+    flex: 1;
+  }
+  .switch button {
+    flex: 1;
+    padding-inline: 5px;
+  }
+}
 @media (max-width: 370px) {
   .wrap {
     width: 95%;
   }
-  .skins button {
-    padding: 0 6px;
+  .modes button svg {
+    display: none;
+  }
+  .switch button {
+    padding: 0 4px;
   }
   .stat {
     padding: 12px 9px;
@@ -1113,8 +1207,24 @@ footer {
 [data-skin="castle"] .stat strong {
   margin-top: 15px;
 }
-[data-skin="castle"] .trend {
+[data-skin="castle"][data-mode="dark"] .trend {
   --accent: #ff7b70;
+}
+[data-skin="castle"][data-mode="dark"] .stat {
+  --accent: #ff7b70;
+  --blue: #68c6cf;
+  --purple: #c1affe;
+  --red: #ff9a94;
+  --green: #83e8bc;
+  --muted: #b7c8df;
+  color: var(--ink);
+  background:
+    linear-gradient(90deg, #0e1b31, transparent 17% 83%, #0e1b31),
+    linear-gradient(180deg, #101c30, transparent 20%, transparent 88%, #0c182b),
+    linear-gradient(110deg, #263d58, #192b44);
+}
+[data-skin="castle"][data-mode="dark"] .stat .label {
+  color: var(--second);
 }
 /* A lower curtain wall between the towers and the charts. */
 [data-skin="castle"] .charts .panel {
@@ -1124,7 +1234,7 @@ footer {
   border-top-color: var(--stone-light);
   box-shadow:
     inset 0 4px var(--stone-shadow),
-    inset 0 5px #0e1a2c;
+    inset 0 5px var(--field);
 }
 [data-skin="castle"] .charts .panel::before {
   content: "";

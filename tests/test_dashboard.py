@@ -22,6 +22,7 @@ def options():
         new_viewers_csv=None,
         ctr_unit="ratio",
         skin="standard",
+        mode=None,
         demo=False,
     )
 
@@ -61,6 +62,9 @@ def test_offline_demo(options):
         status, html = request()
         assert status == 200
         assert 'data-theme="castle"' in html and 'data-theme="standard"' in html
+        assert (
+            '<button data-mode="light"' in html and '<button data-mode="dark"' in html
+        )
         assert "function sampleReport" in html
         assert "<!--" not in html
         assert request("7.json", **{"X-CastleStudio": "dashboard"})[0] == 404
@@ -104,12 +108,31 @@ def test_export_locks_range(options, tmp_path):
         ["--demo", "--new-viewers-csv", "test.csv"],
         ["--new-viewers-csv", "test.csv"],
         ["--days", "8"],
+        ["--mode", "invalid"],
     ],
 )
 def test_bad_options(args):
     with pytest.raises(SystemExit) as exc:
         cli.main(["dashboard", *args])
     assert exc.value.code != 0
+
+
+@pytest.mark.parametrize(
+    "flags, skin, mode",
+    [
+        ([], "castle", "dark"),
+        (["--skin", "standard"], "standard", "light"),
+        (["--skin", "castle", "--mode", "light"], "castle", "light"),
+        (["--skin", "standard", "--mode", "dark"], "standard", "dark"),
+    ],
+)
+def test_initial_appearance(monkeypatch, flags, skin, mode):
+    pages = []
+    monkeypatch.setattr(
+        dashboard, "run", lambda args: pages.append(dashboard.page(args))
+    )
+    cli.main(["dashboard", *flags])
+    assert f'data-skin="{skin}" data-mode="{mode}"' in pages[0].decode()
 
 
 @pytest.fixture
