@@ -11,7 +11,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from castlestudio import reach, reports
+from castlestudio import insights, reach, reports
 
 FORMATS = {
     "VIDEO_ON_DEMAND": "Videos",
@@ -28,6 +28,10 @@ def add_commands(commands) -> None:
     commands.add_parser(
         "setup-ctr",
         help="Create or reuse a daily YouTube Reporting API Reach job",
+    )
+    commands.add_parser(
+        "setup-insights",
+        help="Create or reuse daily Reach combined, End screens and Traffic sources reports",
     )
     parser = commands.add_parser("analytics", help="Compare videos and Shorts")
     parser.add_argument(
@@ -82,7 +86,7 @@ def _percent(value: float | None) -> str:
 def _table(period, report, kinds, titles, rates, new_rates, *, show_channel) -> None:
     console = Console()
     duration = "day" if period.days == 1 else "days"
-    narrow = console.width < 68
+    narrow = console.width < 80
     table = Table(
         title=f"YouTube  |  {period.start} to {period.end}  |  {period.days} {duration} (PT)",
         title_justify="left",
@@ -92,7 +96,7 @@ def _table(period, report, kinds, titles, rates, new_rates, *, show_channel) -> 
         expand=True,
         show_header=not narrow,
     )
-    columns = ("Views", "Engaged", "Watch h", "CTR", "New CTR")
+    columns = ("Views", "Engaged", "Watch h", "CTR", "New CTR", "Subs/1K")
     table.add_column("Content", ratio=1, overflow="fold")
     if not narrow:
         for column in columns:
@@ -107,6 +111,7 @@ def _table(period, report, kinds, titles, rates, new_rates, *, show_channel) -> 
             f"{row.minutes / 60:,.2f}",
             _percent(ctr),
             _percent(new_ctr),
+            "-" if row.subs_per_thousand is None else f"{row.subs_per_thousand:,.2f}",
         )
         if narrow:
             table.add_row(label, style="bold cyan")
@@ -211,6 +216,11 @@ def run(args: argparse.Namespace, credentials) -> None:
     with AuthorizedSession(credentials, max_refresh_attempts=0) as session:
         if args.command == "setup-ctr":
             print(reach.setup_ctr(session))
+            return
+
+        if args.command == "setup-insights":
+            for message in insights.setup(session):
+                print(message)
             return
 
         new_rates = (

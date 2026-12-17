@@ -1,4 +1,4 @@
-"""Read impression-weighted thumbnail CTR from daily YouTube Reach reports."""
+"""Schedule and read daily Reporting files and calculate thumbnail CTR."""
 
 import csv
 from collections import defaultdict
@@ -38,9 +38,9 @@ def _pages(session, url, key):
         params = {"pageToken": token}
 
 
-def _job_id(session) -> str | None:
+def _job_id(session, report_type: str) -> str | None:
     for job in _pages(session, JOBS, "jobs"):
-        if job.get("reportTypeId") != REACH:
+        if job.get("reportTypeId") != report_type:
             continue
         try:
             if job.get("expireTime") and datetime.fromisoformat(
@@ -55,19 +55,25 @@ def _job_id(session) -> str | None:
     return None
 
 
-def setup_ctr(session) -> str:
+def schedule(session, report_type: str, name: str) -> str:
     """Only this explicit action may schedule a new job on YouTube."""
-    if _job_id(session):
-        return "A daily Reach report is already scheduled."
+    if _job_id(session, report_type):
+        return f"A daily {name} report is already scheduled."
     job = request(
-        session, JOBS, body={"reportTypeId": REACH, "name": "CastleStudio Reach"}
+        session,
+        JOBS,
+        body={"reportTypeId": report_type, "name": f"CastleStudio {name}"},
     )
     if not job.get("id"):
         raise ReportError("YouTube did not confirm the reporting job.")
-    return "Daily Reach report scheduled. The first files can take up to 48 hours."
+    return f"Daily {name} report scheduled. The first files can take up to 48 hours."
 
 
-def _downloads(session, job_id: str, period: Period) -> dict[date, str]:
+def setup_ctr(session) -> str:
+    return schedule(session, REACH, "Reach")
+
+
+def _downloads(session, job_id: str, period: Period, name: str) -> dict[date, str]:
     # The latest backfill supersedes earlier files for the same reporting day.
     newest = {}
     url = f"{JOBS}/{quote(job_id, safe='')}/reports"
@@ -93,17 +99,19 @@ def _downloads(session, job_id: str, period: Period) -> dict[date, str]:
                 if streak >= best or streak >= period.days:
                     best = streak
                     end = day
+            flags = f"--days {min(best, period.days)} --end {end}"
             hint = (
-                "For available dates, try 'uv run castlestudio analytics "
-                f"--days {min(best, period.days)} --end {end}'."
+                f"For available dates, try 'uv run castlestudio analytics {flags}'."
+                if name == "Reach"
+                else f"Available coverage ends on {end} ({best} consecutive days)."
             )
         raise ReportError(
-            f"Reach reports cover {len(files)}/{period.days} days. {hint}"
+            f"{name} reports cover {len(files)}/{period.days} days. {hint}"
         )
     return files
 
 
-def _daily_csv(session, url: str) -> csv.DictReader:
+def _daily_csv(session, url: str, columns: set[str], name: str) -> csv.DictReader:
     # Never send OAuth credentials to an arbitrary download host.
     if not isinstance(url, str) or not url.startswith(
         "https://youtubereporting.googleapis.com/"
@@ -114,15 +122,52 @@ def _daily_csv(session, url: str) -> csv.DictReader:
         if response.status_code in (403, 429):
             raise access_error(response, "Reporting")
         if response.status_code != 200:
-            raise ReportError(f"Reach download failed (HTTP {response.status_code}).")
+            raise ReportError(f"{name} download failed (HTTP {response.status_code}).")
         rows = csv.DictReader(
             StringIO(response.content.decode("utf-8-sig"), newline="")
         )
-        if not {"date", "video_id", IMPRESSIONS, CTR}.issubset(rows.fieldnames or []):
-            raise ReportError("Missing Reach report columns.")
+        if not {"date", "video_id", *columns}.issubset(rows.fieldnames or []):
+            raise ReportError(f"Missing {name} report columns.")
         return rows
     except (OSError, GoogleAuthError, UnicodeError) as exc:
-        raise ReportError("Cannot download YouTube Reach data.") from exc
+        raise ReportError(f"Cannot download YouTube {name} data.") from exc
+
+
+def daily_rows(session, period: Period, report_type: str, name: str, columns: set[str]):
+    """Require a full window and check each CSV against its reporting day."""
+    job = _job_id(session, report_type)
+    if not job:
+        command = "setup-ctr" if report_type == REACH else "setup-insights"
+        raise ReportError(
+            f"Run 'uv run castlestudio {command}' to schedule {name} reports."
+        )
+    try:
+        for day, url in _downloads(session, job, period, name).items():
+            for row in _daily_csv(session, url, columns, name):
+                if (
+                    date.fromisoformat(row["date"]) != day
+                    or None in row
+                    or None in row.values()
+                ):
+                    raise ValueError
+                yield day, row
+    except (csv.Error, ValueError, TypeError, KeyError) as exc:
+        raise ReportError(f"Invalid daily {name} data.") from exc
+
+
+def thumbnail_sample(row: dict, unit: str) -> tuple[int, float]:
+    try:
+        count = int(row[IMPRESSIONS])
+        if not count:
+            return 0, 0
+        rate = float(row[CTR]) * (100 if unit == "ratio" else 1)
+        if count < 0 or not 0 <= rate <= 100:
+            raise ValueError
+        return count, rate
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ReportError(
+            "Invalid daily Reach data. Check the report and CTR unit."
+        ) from exc
 
 
 @dataclass(frozen=True)
@@ -144,38 +189,21 @@ def thumbnail_ctr(
     session, period: Period, unit: str, video_types: dict[str, str]
 ) -> ThumbnailRates:
     """Weight percentages by impressions, including IDs outside the display limit."""
-    job = _job_id(session)
-    if not job:
-        raise ReportError(
-            "Run 'uv run castlestudio setup-ctr' to schedule Reach reports."
-        )
-    files = _downloads(session, job, period)
     impressions = defaultdict(int)
     weighted = defaultdict(float)
     sample = None
-    try:
-        for day, url in files.items():
-            for row in _daily_csv(session, url):
-                if date.fromisoformat(row["date"]) != day:
-                    raise ValueError
-                count = int(row[IMPRESSIONS])
-                if count == 0:
-                    continue
-                rate = float(row[CTR]) * (100 if unit == "ratio" else 1)
-                if count < 0 or not 0 <= rate <= 100:
-                    raise ValueError
-                # Prefer a sample that shows fractional percentage points.
-                # Rounding here only selects the example, never the weighted CTR.
-                if sample is None or (rate and round(sample.percent, 2).is_integer()):
-                    sample = CtrSample(day, row[CTR], rate)
-                # Empty video IDs still count towards the channel total.
-                for key in (None, row["video_id"]) if row["video_id"] else (None,):
-                    impressions[key] += count
-                    weighted[key] += rate * count
-    except (csv.Error, ValueError, TypeError, KeyError) as exc:
-        raise ReportError(
-            "Invalid daily Reach data. Check the report and CTR unit."
-        ) from exc
+    for day, row in daily_rows(session, period, REACH, "Reach", {IMPRESSIONS, CTR}):
+        count, rate = thumbnail_sample(row, unit)
+        if not count:
+            continue
+        # Prefer a sample that shows fractional percentage points.
+        # Rounding here only selects the example, never the weighted CTR.
+        if sample is None or (rate and round(sample.percent, 2).is_integer()):
+            sample = CtrSample(day, row[CTR], rate)
+        # Empty video IDs still count towards the channel total.
+        for key in (None, row["video_id"]) if row["video_id"] else (None,):
+            impressions[key] += count
+            weighted[key] += rate * count
     rates = {key: weighted[key] / count for key, count in impressions.items()}
     # Reach has no content type. A missing ID or an incomplete join would
     # silently turn a format's CTR into the CTR of just the matched videos.

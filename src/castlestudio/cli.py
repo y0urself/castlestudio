@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         if args.command == "dashboard":
             dashboard.run(args)
-        elif args.command in ("analytics", "setup-ctr"):
+        elif args.command in ("analytics", "setup-ctr", "setup-insights"):
             analytics.run(args, auth.get_credentials())
         elif args.command == "channel":
             _print_channel(channel.get_channel(auth.get_credentials()))

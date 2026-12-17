@@ -34,7 +34,7 @@ the **Posts** section shows a link and the post's own metrics. Other items
 without video titles appear under **Title unavailable**.
 
 Dates are inclusive and use Pacific time. The CLI checks the last 28 completed
-days for the latest day YouTube reports for all three Analytics metrics. It
+days for the latest day YouTube reports for all requested Analytics metrics. It
 counts back from that date, so `--days 28` covers 28 days even when processing
 [takes two or three days](https://developers.google.com/youtube/analytics/data_model).
 Use `--end YYYY-MM-DD` to reproduce a period or to query older data.
@@ -46,10 +46,65 @@ Use `--end YYYY-MM-DD` to reproduce a period or to query older data.
 | Watch h | Estimated minutes watched divided by 60, shown to two decimal places. |
 | CTR | Thumbnail click-through rate from the [Reach report](#enable-thumbnail-ctr). |
 | New CTR | CTR for new viewers from a [filtered Studio export](#import-ctr-for-new-viewers), if supplied. |
+| Subs/1K | Subscribers gained × 1,000 ÷ views. A video with 3 new subscriptions and 200 views shows 15.00. |
 
 A dash means no value is available. A measured zero appears as `0` or `0.00%`.
 The [Analytics API](https://developers.google.com/youtube/analytics/channel_reports)
-provides the first three columns. They work without either CTR source.
+provides views, engaged views, watch hours and subscribers. They work without either CTR source.
+
+## Video insights
+
+Try `uv run castlestudio dashboard --demo` for a fictional example. For a live
+channel, sign in and open `uv run castlestudio dashboard`. Two features work
+with the Analytics API alone.
+
+- Sort **Subs / 1K** in either direction. A video counts [subscriptions gained](https://developers.google.com/youtube/analytics/metrics#subscribersGained)
+  on its watch page. Channel totals also include other surfaces. Unsubscribes
+  are excluded. Compare the view counts alongside the rates, especially for
+  new videos. Zero views leave the rate undefined.
+- Select a title to load [relative audience retention](https://developers.google.com/youtube/analytics/metrics#relativeRetentionPerformance)
+  for that video. Move across the curve or focus it and use the arrow keys.
+  The horizontal axis tracks progress through the video. A score of 0.50
+  is the median among similarly long videos at that point. A higher score
+  means stronger retention. Read 0.60 as above the median. The share of
+  viewers still watching is a separate metric.
+
+### Compare sources and end screens
+
+Enable the [YouTube Reporting API](https://console.cloud.google.com/apis/library/youtubereporting.googleapis.com)
+in your OAuth project. Run the setup command once, even if you previously
+ran `setup-ctr` for overall thumbnail CTR.
+
+```sh
+uv run castlestudio setup-insights
+uv run castlestudio dashboard --days 7
+```
+
+The setup command reuses active [reporting jobs](https://developers.google.com/youtube/reporting/v1/reports/channel_reports)
+and creates missing ones. The dashboard only reads them. The first files
+can take [up to 48 hours](https://developers.google.com/youtube/reporting/v1/reports).
+Historical files arrive separately. Refresh the dashboard once they arrive.
+
+| Report | Dashboard |
+| --- | --- |
+| `channel_reach_combined_a1` | **Compare CTR** sorts videos by Search, Browse or Suggested CTR. Select a title to see impressions and other sources. Each rate is weighted by impressions across days and devices and uses the same `--ctr-unit` as overall CTR. |
+| `channel_end_screens_a2` | **End CTR** divides total clicks by total end screen element impressions. A single playback can show several elements. Open a title to separate videos, playlists, subscribe buttons and other elements. |
+| `channel_traffic_source_a3` | **Watched next via end screens** lists destination videos on this channel and their attributed views. Traffic type 20 identifies the selected video through `traffic_source_detail`, while `video_id` identifies the destination. A video outside the ranking can appear by ID. |
+
+[Browse](https://support.google.com/youtube/answer/12220281) includes Home,
+Subscriptions and other feeds. CastleStudio shows the [What to watch](https://developers.google.com/youtube/reporting/v1/reports/dimensions#traffic_source_type)
+subset when present. The whole Browse rate cannot isolate Home.
+
+To check whether viewers continued from episode 30 to 31, open episode 30
+and look for episode 31 under **Watched next via end screens**. The count
+measures attributed views. One person can account for multiple views, and
+some clicks lead off the channel or to a subscription.
+
+The dashboard loads only the reports you open and shares each successful
+download across videos until refresh or a period change. Missing days leave
+the affected report unavailable. Other reports remain usable. Try 7 or 28
+days for bulk metrics because YouTube generally retains files for only
+30 to 60 days. A 90-day range can still show subscriptions and retention.
 
 ## Enable thumbnail CTR
 

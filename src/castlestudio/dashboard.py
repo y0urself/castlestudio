@@ -5,6 +5,7 @@ import secrets
 import webbrowser
 from argparse import Namespace
 from datetime import date, timedelta
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
@@ -12,7 +13,7 @@ from threading import Lock
 
 from google.auth.transport.requests import AuthorizedSession
 
-from castlestudio import analytics, auth, channel, reach, reports
+from castlestudio import analytics, auth, channel, insights, reach, reports
 
 PERIODS = (7, 28, 90)
 
@@ -42,6 +43,10 @@ def add_command(commands) -> None:
 
 def _metrics(stats: reports.Stats) -> dict:
     return {"views": stats.views, "engaged": stats.engaged, "hours": stats.minutes / 60}
+
+
+def _growth(stats: reports.Stats) -> dict:
+    return {"gained": stats.gained, "perK": stats.subs_per_thousand}
 
 
 def load_report(days: int, args: Namespace) -> dict:
@@ -86,6 +91,7 @@ def load_report(days: int, args: Namespace) -> dict:
         "end": period.end.isoformat(),
         "total": {
             **_metrics(report.channel),
+            **_growth(report.channel),
             "ctr": ctr.by_video.get(None),
             "newCtr": new_rates.get(None),
         },
@@ -97,7 +103,11 @@ def load_report(days: int, args: Namespace) -> dict:
                 "name": analytics.FORMATS.get(
                     kind, kind.replace("_", " ").capitalize()
                 ),
-                "total": {**_metrics(report.totals[kind]), "ctr": ctr.by_type.get(kind)}
+                "total": {
+                    **_metrics(report.totals[kind]),
+                    **_growth(report.totals[kind]),
+                    "ctr": ctr.by_type.get(kind),
+                }
                 if kind in report.totals
                 else None,
             }
@@ -110,6 +120,7 @@ def load_report(days: int, args: Namespace) -> dict:
                 "title": titles.get(row.video)
                 or ("Community post" if kind == "POSTS" else f"Untitled · {row.video}"),
                 **_metrics(row),
+                **_growth(row),
                 "ctr": ctr.by_video.get(row.video),
                 "newCtr": new_rates.get(row.video),
             }
@@ -119,6 +130,24 @@ def load_report(days: int, args: Namespace) -> dict:
         "warnings": warnings,
         "ctrMessage": reason,
     }
+
+
+def _detail_routes(report: dict, unit: str) -> dict:
+    """Bind each follow-up to the exact dates and video IDs in this report."""
+    period = reports.Period(
+        date.fromisoformat(report["start"]), date.fromisoformat(report["end"])
+    )
+    routes = {
+        "sources": lambda session: insights.sources(session, period, unit),
+        "screens": lambda session: insights.screens(session, period),
+        "destinations": lambda session: insights.destinations(session, period),
+    }
+    for i, item in enumerate(report["items"]):
+        if item["kind"] != "POSTS":
+            routes[f"retention-{i}"] = partial(
+                reports.retention, period=period, video=item["id"]
+            )
+    return routes
 
 
 def page(args: Namespace) -> bytes:
@@ -135,6 +164,7 @@ def page(args: Namespace) -> bytes:
         "CSS": asset("style.css"),
         "SCENE": asset("castle.svg"),
         "SCRIPT": asset("app.js"),
+        "INSIGHTS": asset("insights.js"),
         "DEMO": asset("demo.js") if args.demo else "",
         "CONFIG": json.dumps({"days": args.days, "locked": bool(args.new_viewers_csv)}),
     }.items():
@@ -149,6 +179,10 @@ def make_server(args: Namespace) -> ThreadingHTTPServer:
     lock = Lock()
     ranges = (args.days,) if args.new_viewers_csv else PERIODS
     routes = {f"{path}{days}.json": days for days in ranges}
+
+    # Only the latest snapshot per range remains accessible. A refresh can
+    # move the date window or reorder the ranking, even for the same range.
+    details = {}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -174,14 +208,36 @@ def make_server(args: Namespace) -> ThreadingHTTPServer:
                 return self.reply(b"{}", 403)
             if self.path == path:
                 return self.reply(html, mime="text/html")
-            if args.demo or self.path not in routes:
+            if args.demo or not self.path.startswith(path):
                 return self.reply(b"{}", 404)
             if self.headers.get("X-CastleStudio") != "dashboard":
                 return self.reply(b"{}", 403)
             try:
-                # Avoid simultaneous token refreshes or overlapping report pulls.
+                fetch = None
                 with lock:
-                    result = load_report(routes[self.path], args)
+                    if self.path in routes:
+                        days = routes[self.path]
+                        result = load_report(days, args)
+                        prefix = secrets.token_urlsafe(12) + "/"
+                        result["detailPath"] = prefix
+                        details[days] = {
+                            path + prefix + key + ".json": fn
+                            for key, fn in _detail_routes(result, args.ctr_unit).items()
+                        }
+                    else:
+                        fetch = next(
+                            (r[self.path] for r in details.values() if self.path in r),
+                            None,
+                        )
+                        if fetch is None:
+                            return self.reply(b"{}", 404)
+                        credentials = auth.get_credentials()
+                if fetch:
+                    # Each optional report can finish independently.
+                    with AuthorizedSession(
+                        credentials, max_refresh_attempts=0
+                    ) as session:
+                        result = fetch(session)
             except (auth.AuthError, channel.ChannelError, reports.ReportError) as exc:
                 return self.reply(json.dumps({"error": str(exc)}).encode(), 502)
             return self.reply(json.dumps(result, allow_nan=False).encode())

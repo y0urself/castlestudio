@@ -77,7 +77,7 @@ def test_private_report_routes(options, monkeypatch):
         calls.append(days)
         if days == 90:
             raise auth.AuthError("Sign in first.")
-        return {"days": days}
+        return {"days": days, "start": "2024-01-01", "end": "2024-01-28", "items": []}
 
     monkeypatch.setattr(dashboard, "load_report", fetch)
     headers = {"X-CastleStudio": "dashboard"}
@@ -88,7 +88,7 @@ def test_private_report_routes(options, monkeypatch):
         assert request("1.json", **headers)[0] == 404
         assert "function sampleReport" not in request()[1]
         assert calls == []
-        assert json.loads(request("28.json", **headers)[1]) == {"days": 28}
+        assert json.loads(request("28.json", **headers)[1])["days"] == 28
         status, body = request("90.json", **headers)
         assert status == 502 and json.loads(body)["error"] == "Sign in first."
         assert calls == [28, 90]
@@ -142,11 +142,11 @@ def fake_channel(monkeypatch):
     )
     info = channel.Channel("test-id", "Test channel", 100, 2, 1)
     monkeypatch.setattr(channel, "get_channel", lambda credentials: info)
-    stats = reports.Stats(12, 4, 90)
+    stats = reports.Stats(12, 4, 90, gained=3)
     report = reports.Report(
         stats,
         {"SHORTS": stats},
-        {"SHORTS": [reports.Stats(12, 4, 90, "abc")]},
+        {"SHORTS": [reports.Stats(12, 4, 90, "abc", 1)]},
         {"abc": "SHORTS"},
         False,
         [],
@@ -178,9 +178,12 @@ def test_report(options, fake_channel, tmp_path, monkeypatch):
         "views": 12,
         "engaged": 4,
         "hours": 1.5,
+        "gained": 3,
+        "perK": 250,
         "ctr": 5.2,
         "newCtr": 3.8,
     }
+    assert result["items"][0]["perK"] == pytest.approx(1000 / 12)
     assert result["items"][0]["title"] == "A short"
     assert result["items"][0]["newCtr"] == 0
     assert result["formats"][0]["total"]["ctr"] == 5.2
@@ -222,3 +225,59 @@ def test_dashboard_reach_unit(monkeypatch, flags, unit):
     monkeypatch.setattr(dashboard, "run", commands.append)
     cli.main(["dashboard", *flags])
     assert commands[0].ctr_unit == unit
+
+
+def test_video_routes_are_bound_to_the_loaded_report(
+    options, fake_channel, monkeypatch
+):
+    from castlestudio import insights
+
+    def summary(days, args):
+        return {
+            "start": "2024-01-01",
+            "end": "2024-01-07",
+            "items": [
+                {"id": "a", "kind": "SHORTS"},
+                {"id": "b", "kind": "VIDEO_ON_DEMAND"},
+                {"id": "p", "kind": "POSTS"},
+            ],
+        }
+
+    calls = []
+
+    def curve(session, period, video):
+        calls.append((period, video))
+        return [(0.01, 0.5)]
+
+    def pending(session, period):
+        raise reports.ReportError("End screens pending.")
+
+    monkeypatch.setattr(dashboard, "load_report", summary)
+    monkeypatch.setattr(reports, "retention", curve)
+    monkeypatch.setattr(insights, "screens", pending)
+    monkeypatch.setattr(
+        insights, "sources", lambda session, period, unit: {"unit": unit}
+    )
+    monkeypatch.setattr(
+        insights, "destinations", lambda session, period: {"a": {"b": 10}}
+    )
+    headers = {"X-CastleStudio": "dashboard"}
+    with serve(options) as request:
+        prefix = json.loads(request("7.json", **headers)[1])["detailPath"]
+        route = prefix + "retention-1.json"
+        assert not calls
+        assert request(route)[0] == 403
+        assert request(prefix + "retention-2.json", **headers)[0] == 404
+        assert request(prefix + "retention-a.json", **headers)[0] == 404
+        assert request(prefix + "screens.json", **headers)[0] == 502
+        assert json.loads(request(prefix + "sources.json", **headers)[1]) == {
+            "unit": "ratio"
+        }
+        assert json.loads(request(prefix + "destinations.json", **headers)[1]) == {
+            "a": {"b": 10}
+        }
+        assert json.loads(request(route, **headers)[1]) == [[0.01, 0.5]]
+        assert calls == [(reports.Period(date(2024, 1, 1), options.end), "b")]
+        request("7.json", **headers)
+        assert request(route, **headers)[0] == 404
+        assert len(calls) == 1

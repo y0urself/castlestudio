@@ -1,14 +1,25 @@
 const $ = (id) => document.getElementById(id);
 const demo = typeof sampleReport === "function";
 const dayMS = 86400000;
-const fields = {
-  title: "Title",
+const overview = {
+  title: "Title · details",
   views: "Views",
   engaged: "Engaged views",
   hours: "Watch hours",
   ctr: "CTR",
   newCtr: "New CTR",
+  perK: "Subs / 1K",
 };
+const comparison = {
+  title: "Title · details",
+  views: "Views",
+  searchCtr: "Search CTR",
+  browseCtr: "Browse CTR",
+  suggestedCtr: "Suggested CTR",
+  endCtr: "End CTR",
+  perK: "Subs / 1K",
+};
+let fields = overview;
 const colors = [
   "var(--accent)",
   "var(--blue)",
@@ -47,8 +58,8 @@ function icon(name, parent) {
 }
 function format(key, value) {
   if (value == null) return "—";
-  if (key === "ctr" || key === "newCtr") return value.toFixed(2) + "%";
-  const places = key === "hours" ? 2 : 0;
+  if (key === "ctr" || key.endsWith("Ctr")) return value.toFixed(2) + "%";
+  const places = key === "hours" || key === "perK" ? 2 : 0;
   return value.toLocaleString("en-US", {
     minimumFractionDigits: places,
     maximumFractionDigits: places,
@@ -366,19 +377,25 @@ function tabs() {
     $("tabs").append(button);
   }
 }
-for (const [key, name] of Object.entries(fields)) {
-  const header = element("th");
-  header.scope = "col";
-  header.dataset.sort = key;
-  const button = element("button", name);
-  button.onclick = () => {
-    direction = sort === key ? -direction : key === "title" ? 1 : -1;
-    sort = key;
-    pageIndex = 0;
-    drawRows();
-  };
-  header.append(button);
-  $("columns").append(header);
+function drawColumns() {
+  $("columns").replaceChildren();
+  for (const [key, name] of Object.entries(fields)) {
+    const header = element("th");
+    header.scope = "col";
+    header.dataset.sort = key;
+    const button = element("button", name);
+    button.onclick = () => {
+      direction = sort === key ? -direction : key === "title" ? 1 : -1;
+      sort = key;
+      pageIndex = 0;
+      drawRows();
+    };
+    if (key === "perK") button.title = "Subscribers gained per 1,000 views";
+    if (key === "endCtr") button.title = "Clicks per 100 end screen element impressions";
+    if (key === "browseCtr") button.title = "Includes multiple feeds such as Home and Subscriptions";
+    header.append(button);
+    $("columns").append(header);
+  }
 }
 function drawRows() {
   const q = $("searchTitles").value.trim().toLowerCase();
@@ -400,9 +417,9 @@ function drawRows() {
   const first = pageIndex * perPage;
   const rows = matching.slice(first, first + perPage);
   const metrics = Object.keys(fields).slice(1);
-  const group = types.get(currentType);
+  const group = currentType ? types.get(currentType) : { name: "Channel", total: data.total };
   $("subtotal").replaceChildren();
-  if (group?.total && !q) {
+  if (group?.total && !q && fields === overview) {
     const row = element("tr");
     row.append(element("td", group.name + " total"));
     for (const k of metrics) row.append(element("td", format(k, group.total[k])));
@@ -421,15 +438,21 @@ function drawRows() {
     icon({ SHORTS: "short", POSTS: "post", VIDEO_ON_DEMAND: "film" }[item.kind] || "play", badge);
     title.append(badge);
     const label = element("span", item.title);
-    if (item.id && item.kind !== "POSTS") {
-      const link = element("a");
-      link.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(item.id);
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.append(label);
-      icon("link", link);
-      title.append(link);
-    } else title.append(label);
+    if (item.kind === "POSTS") title.append(label);
+    else {
+      const button = element("button", null, "videoTitle");
+      button.append(label);
+      button.title = "View video details";
+      button.setAttribute("aria-haspopup", "dialog");
+      button.onclick = () => openVideo(item);
+      title.append(button);
+      if (!demo && item.id) {
+        const link = youtubeLink(item.id);
+        link.setAttribute("aria-label", "Watch " + item.title + " on YouTube");
+        icon("link", link);
+        title.append(link);
+      }
+    }
     td.append(title);
     tr.append(td);
     for (const k of metrics) tr.append(element("td", format(k, item[k])));
@@ -441,7 +464,7 @@ function drawRows() {
       q ? "No titles match your search." : "No items for this selection.",
       "empty",
     );
-    td.colSpan = 6;
+    td.colSpan = metrics.length + 1;
     const row = element("tr");
     row.append(td);
     $("results").append(row);
@@ -499,7 +522,14 @@ function display(report) {
   drawTrend();
   drawFormats();
   tabs();
-  drawRows();
+  detailCache.clear();
+  showColumns();
+}
+async function fetchReport(path) {
+  const res = await fetch(path, { headers: { "X-CastleStudio": "dashboard" } });
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.error || "Report unavailable. Refresh the dashboard.");
+  return result;
 }
 async function load() {
   $("refresh").disabled = $("days").disabled = true;
@@ -510,10 +540,7 @@ async function load() {
   try {
     if (demo) display(sampleReport(n));
     else {
-      const res = await fetch(n + ".json", { headers: { "X-CastleStudio": "dashboard" } });
-      const report = await res.json();
-      if (!res.ok) throw new Error(report.error || "Report unavailable. Restart the dashboard.");
-      display(report);
+      display(await fetchReport(n + ".json"));
     }
   } catch (error) {
     $("status").hidden = false;
@@ -536,4 +563,3 @@ $("days").onchange = load;
 $("refresh").onclick = load;
 $("refresh").hidden = demo;
 $("demo").hidden = !demo;
-load();
