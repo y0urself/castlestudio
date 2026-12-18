@@ -121,9 +121,22 @@ export CASTLESTUDIO_GID="$(id -g)"
 docker compose up -d --build
 ```
 
-Windows and WSL have separate home directories. Select the directory
-containing your login. If the browser reports a missing database, check
-the Compose project name and `docker compose logs sync`.
+### WSL
+
+WSL uses `$HOME/.config/castlestudio` by default, even when the checkout
+is on a Windows drive. You can start Compose without setting `USERPROFILE`.
+If you signed in from Windows, point Compose at that login directory in
+your WSL shell. Replace `YOUR_NAME` with your Windows profile folder.
+
+```sh
+export CASTLESTUDIO_CONFIG_DIR="/mnt/c/Users/YOUR_NAME/.config/castlestudio"
+test -f "$CASTLESTUDIO_CONFIG_DIR/token.json" && docker compose up -d --build
+```
+
+Keep the same setting for subsequent Compose commands. Run
+`docker compose config --quiet` to validate interpolation without starting
+containers. If the dashboard reports a missing database, check the Compose
+project name and `docker compose logs sync`.
 
 ## Try the image without a login
 

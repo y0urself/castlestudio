@@ -13,7 +13,7 @@ x-runtime: &runtime
 
 x-config: &config
   type: bind
-  source: "${CASTLESTUDIO_CONFIG_DIR:-${HOME:-${USERPROFILE:?Set CASTLESTUDIO_CONFIG_DIR}}/.config/castlestudio}"
+  source: "${CASTLESTUDIO_CONFIG_DIR:-${HOME:-${USERPROFILE:-}}/.config/castlestudio}"
   target: /home/castlestudio/.config/castlestudio
   bind:
     create_host_path: false

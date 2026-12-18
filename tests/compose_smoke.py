@@ -34,7 +34,47 @@ def worker():
     cli.main()
 
 
+def check_login_paths(root):
+    """Render the unmodified Compose file with only the relevant profile set."""
+    env = os.environ.copy()
+    for key in ("HOME", "USERPROFILE", "CASTLESTUDIO_CONFIG_DIR"):
+        env.pop(key, None)
+    empty = root / "empty.env"
+    empty.touch()
+    home = root / "WSL Home"
+    profile = root / "Windows Profile"
+    custom = root / "custom login"
+    for settings, expected in [
+        ({"HOME": home}, home / ".config/castlestudio"),
+        ({"USERPROFILE": profile}, profile / ".config/castlestudio"),
+        ({"HOME": home, "USERPROFILE": profile}, home / ".config/castlestudio"),
+        ({"HOME": home, "CASTLESTUDIO_CONFIG_DIR": custom}, custom),
+    ]:
+        output = subprocess.check_output(
+            [
+                "docker",
+                "compose",
+                "--env-file",
+                str(empty),
+                "-f",
+                "compose.yaml",
+                "config",
+                "--format",
+                "json",
+            ],
+            env={**env, **{k: str(v) for k, v in settings.items()}},
+        )
+        services = json.loads(output)["services"]
+        for name in ("sync", "dashboard"):
+            mounts = services[name]["volumes"]
+            assert [v["source"] for v in mounts if v["type"] == "bind"] == [
+                str(expected)
+            ]
+    print("Compose login paths passed for HOME, USERPROFILE and explicit overrides.")
+
+
 def smoke(root):
+    check_login_paths(root)
     (root / "fixture").touch()
     # Only the worker gets the fake transport. It has no network interface.
     override = root / "test.json"
