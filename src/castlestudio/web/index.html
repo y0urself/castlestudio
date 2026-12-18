@@ -112,7 +112,6 @@
     <div id="status" role="status">Loading channel data…</div>
     <div id="report" hidden>
       <section id="metrics" aria-label="Channel metrics"></section>
-      <div id="notes" hidden></div>
       <div class="charts">
         <section class="panel trend">
           <div class="heading">
@@ -155,9 +154,17 @@
           <button id="next" aria-label="Next page">›</button>
         </div>
       </section>
-      <footer id="footer"></footer>
+      <footer>
+        <button id="notesButton" hidden aria-haspopup="dialog"></button>
+        <span id="footer"></span>
+      </footer>
     </div>
   </main>
+  <dialog id="notes" aria-labelledby="notesTitle" aria-describedby="notesText">
+    <h2 id="notesTitle"></h2>
+    <div id="notesText"></div>
+    <form method="dialog"><button autofocus>Close</button></form>
+  </dialog>
   <dialog id="video" aria-labelledby="videoTitle">
     <div class="videoTop">
       <div>

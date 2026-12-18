@@ -84,6 +84,19 @@ def load_report(days: int, args: Namespace) -> dict:
         warnings.append(
             "Some impressions have no matching format. CTR by format is unavailable."
         )
+    ctr_message = str(reason) if reason else None
+    coverage = None
+    if isinstance(reason, reach.IncompleteCoverage):
+        coverage = {"available": reason.available, "required": reason.required}
+        ctr_message = (
+            f"Daily Reach reports are available for {reason.available} of "
+            f"{reason.required} days. Thumbnail CTR needs the full period. "
+            + (
+                "Try a shorter period."
+                if reason.available
+                else "The first reports can take up to 48 hours."
+            )
+        )
     kinds = list(dict.fromkeys([*report.totals, *report.videos]))
     return {
         "channel": info.title,
@@ -128,7 +141,8 @@ def load_report(days: int, args: Namespace) -> dict:
             for row in group
         ],
         "warnings": warnings,
-        "ctrMessage": reason,
+        "ctrMessage": ctr_message,
+        "ctrCoverage": coverage,
     }
 
 
