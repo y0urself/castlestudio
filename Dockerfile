@@ -12,9 +12,13 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-edi
 FROM base AS runtime
 ENV PATH="/app/.venv/bin:${PATH}" HOME=/home/castlestudio \
     PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
-RUN mkdir -p "$HOME/.config/castlestudio" && chown -R 1000:1000 "$HOME"
+ARG CASTLESTUDIO_UID=1000
+ARG CASTLESTUDIO_GID=1000
+# Docker copies the private history directory into a new volume on first use.
+RUN mkdir -p "$HOME/.config/castlestudio" && chown -R "$CASTLESTUDIO_UID:$CASTLESTUDIO_GID" "$HOME" \
+    && install -d -m 0700 -o "$CASTLESTUDIO_UID" -g "$CASTLESTUDIO_GID" /var/lib/castlestudio/history
 COPY --from=build /app/.venv /app/.venv
-USER 1000:1000
+USER ${CASTLESTUDIO_UID}:${CASTLESTUDIO_GID}
 EXPOSE 8765
 ENTRYPOINT ["castlestudio"]
 CMD ["--help"]

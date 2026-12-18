@@ -36,6 +36,25 @@ def options(end=None):
     )
 
 
+def test_separate_history_directory(yt, monkeypatch, tmp_path):
+    volume = tmp_path / "volume" / "history"
+    monkeypatch.setenv("CASTLESTUDIO_HISTORY_DIR", str(volume))
+    cli.main(["sync"])
+    assert (volume / "active").is_file()
+    assert len(list(volume.glob("*.sqlite3"))) == 1
+    assert not (auth.TOKEN_FILE.parent / "history").exists()
+    assert dashboard.load_report(None, options())["total"]["views"] == 200
+    cli.main(["sync", "--clear"])
+    assert not list(volume.iterdir())
+    assert auth.TOKEN_FILE.is_file()
+
+
+def test_reject_relative_history_directory(monkeypatch):
+    monkeypatch.setenv("CASTLESTUDIO_HISTORY_DIR", "relative")
+    with pytest.raises(reports.ReportError, match="absolute"):
+        history.directory()
+
+
 def test_local_dashboard_and_cli_without_google(yt, monkeypatch, capsys):
     cli.main(["sync"])
     assert len(yt.downloads) == 8

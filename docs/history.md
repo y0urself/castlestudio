@@ -12,7 +12,8 @@ uv run castlestudio dashboard --offline
 ```
 
 Run `sync` to collect new files once, or keep `sync --daily` running for
-automatic updates. [Docker Compose](containers.md) starts this worker for you. An existing dashboard reads a new SQLite snapshot on refresh.
+automatic updates. [Docker Compose](containers.md) starts this worker for
+you. An existing dashboard reads a new SQLite snapshot on refresh.
 Restart a dashboard opened before the first sync to switch it to local mode.
 A **Local** badge identifies the source.
 
@@ -65,10 +66,14 @@ Thumbnail CTR uses the original rates weighted by thumbnail impressions.
 
 ## Privacy and deletion
 
-The directory `~/.config/castlestudio/history/` contains a SQLite database
-per channel and an active selection. Files are local and unencrypted. Keep
-the directory private and out of shared folders and container images. The
-database stores a fingerprint of the login. Tokens remain in `token.json`.
+Native runs keep a SQLite database per channel and an active selection in
+`~/.config/castlestudio/history/`. Set `CASTLESTUDIO_HISTORY_DIR` to an
+absolute directory to override the location. [Compose](containers.md#storage)
+uses a separate named volume with its own deletion procedure.
+
+Files are local and unencrypted. Keep the directory private and out of shared
+folders and container images. The database stores a fingerprint of the login.
+Tokens remain in `token.json`.
 Sign in again or switch channels, then run `sync` to verify the channel and
 activate its own database.
 

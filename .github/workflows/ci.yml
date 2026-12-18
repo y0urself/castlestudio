@@ -47,10 +47,10 @@ jobs:
       - name: Run tests
         run: uv run --no-sync pytest
 
-      - name: Smoke test Compose when packaging changes
+      - name: Smoke test Compose when the app or packaging changes
         if: runner.os == 'Linux' && github.event_name == 'pull_request'
         run: |
-          if ! git diff --quiet HEAD^1 HEAD -- Dockerfile .dockerignore compose.yaml \
+          if ! git diff --quiet HEAD^1 HEAD -- src/ Dockerfile .dockerignore compose.yaml \
             .python-version pyproject.toml uv.lock .github/workflows/ci.yml \
             tests/compose_smoke.py tests/fake_youtube.py; then
             uv run --no-sync python tests/compose_smoke.py

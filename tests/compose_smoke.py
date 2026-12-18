@@ -81,7 +81,12 @@ def smoke(root):
     compose("config", "--quiet")
     try:
         compose("up", "--build", "--wait", "--wait-timeout", "120")
-        assert list((root / "history").glob("*.sqlite3"))
+        assert (root / "token.json").is_file()
+        assert not (root / "history").exists()
+        # Remove both containers. A fresh dashboard must find the same data
+        # without the worker being able to recreate it.
+        compose("down", "--timeout", "5")
+        compose("up", "--no-deps", "--wait", "--wait-timeout", "60", "dashboard")
         binding = compose("port", "dashboard", str(port), capture=True)
         assert binding.strip() == f"127.0.0.1:{port}"
         logs = compose("logs", "dashboard", capture=True)
@@ -111,16 +116,18 @@ def smoke(root):
             "dashboard",
             "python",
             "-c",
-            "import os; from castlestudio.auth import CONFIG_DIR; assert os.getuid() and not os.access(CONFIG_DIR,os.W_OK)",
+            "import os; from castlestudio import auth, history; "
+            "assert os.getuid() and not os.access(auth.CONFIG_DIR, os.W_OK); "
+            "assert not os.access(history.directory(), os.W_OK)",
         )
         print(
-            "Compose sync, persistence, offline dashboard and loopback checks passed."
+            "Compose sync, volume persistence after down, offline dashboard and loopback checks passed."
         )
     except Exception:
         compose("logs", "--tail", "30", "sync", check=False)
         raise
     finally:
-        compose("down", "--timeout", "5", check=False)
+        compose("down", "--volumes", "--timeout", "5", check=False)
 
 
 if __name__ == "__main__":

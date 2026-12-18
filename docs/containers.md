@@ -8,6 +8,8 @@ root in the same environment you use for CastleStudio.
 
 [Sign in on the host](youtube-api.md) once. Google sends the OAuth redirect
 to the local browser. If you already have a working login, keep it.
+Compose initializes its own database automatically. To keep previously
+downloaded files, [copy existing history](#reuse-native-history) first.
 
 ```sh
 uv run castlestudio channel
@@ -45,6 +47,43 @@ requests. Compose publishes it on **127.0.0.1** only. The server requires
 the matching Host header. Keep the loopback binding and use a trusted
 local Docker network. Do not expose this personal dashboard on your LAN.
 
+## Storage
+
+Compose creates one named volume, `history`, per Compose project
+(usually `castlestudio_history`). It holds the SQLite databases and active
+channel marker under `/var/lib/castlestudio/history`. The sync worker can
+write to the volume. The dashboard mounts it read-only. Only the login
+directory uses a host bind mount. Keep the same Compose project name to
+reuse the volume.
+
+A normal `docker compose down` followed by `docker compose up -d --build`
+preserves the volume. **Adding `-v` to `down` deletes the volume**, including
+archived reports that may have expired on YouTube. Keep private backups.
+
+Native commands such as `uv run castlestudio sync` manage separate history.
+To deliberately clear **all channels** in the Docker volume, stop the
+stack with `docker compose down` and use
+`docker compose run --rm --no-deps sync sync --clear`. This preserves
+the host login and native databases.
+
+## Reuse native history
+
+Optional, before the first Compose sync. Stop any running syncs and
+dashboards, including native processes. Check that the host configuration
+directory contains your `history/*.sqlite3` files. Run these commands
+from the repository root to copy the closed databases for all channels.
+Existing databases in the Docker volume are skipped.
+
+```sh
+docker compose down
+docker compose build sync
+docker compose run --rm --no-deps --entrypoint sh sync -ec 'umask 077; cp -n ~/.config/castlestudio/history/*.sqlite3 /var/lib/castlestudio/history/'
+docker compose up -d
+```
+
+The worker verifies the current login and activates that channel on startup.
+The originals remain on the host. The two copies update independently.
+
 ## Operations
 
 ```sh
@@ -55,10 +94,9 @@ docker compose exec dashboard castlestudio analytics --offline --days 28
 docker compose down
 ```
 
-Restarting the sync service runs an immediate update. Stopping or rebuilding
-the stack preserves your login and history. After changing channels, stop
-the stack, sign in again on the host, run `uv run castlestudio sync` and
-start the stack again. Stop Compose before clearing local history.
+Restarting the sync service runs an immediate update. To change channels,
+stop the stack, sign in again on the host, run
+`docker compose run --rm --no-deps sync sync` and start the stack again.
 
 ## Host configuration
 
@@ -73,8 +111,9 @@ $env:CASTLESTUDIO_PORT = "8877"
 ```
 
 The default port is 8765. The same port is used on both sides of the
-mapping. If Linux reports permission errors, match the non-root owner of
-the directory (defaults are UID and GID 1000).
+mapping. On Linux, match the non-root owner of the host login directory
+before the first build (defaults are UID and GID 1000). Keep these values
+for subsequent builds. The first build sets ownership for a new volume.
 
 ```sh
 export CASTLESTUDIO_UID="$(id -u)"
@@ -82,10 +121,9 @@ export CASTLESTUDIO_GID="$(id -g)"
 docker compose up -d --build
 ```
 
-Windows and WSL have separate home directories. Use the same login and
-history directory for both services. Keep SQLite on a local disk. If the
-browser reports a missing database, check the selected directory and
-`docker compose logs sync`.
+Windows and WSL have separate home directories. Select the directory
+containing your login. If the browser reports a missing database, check
+the Compose project name and `docker compose logs sync`.
 
 ## Try the image without a login
 
