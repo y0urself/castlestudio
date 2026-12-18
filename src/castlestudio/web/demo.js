@@ -1,7 +1,16 @@
 // Fictional data only. This file is omitted from the live dashboard.
-function sampleReport(days) {
-  const end = Date.UTC(2026, 11, 14);
-  const iso = (i) => new Date(end - (days - i - 1) * 86400000).toISOString().slice(0, 10);
+const demoStart = "2025-10-31";
+const demoEnd = "2026-12-14";
+function sampleReport(period, range) {
+  const lifetime = period === "lifetime";
+  const days = range
+    ? dayCount(range.start, range.end)
+    : lifetime
+      ? dayCount(demoStart, demoEnd)
+      : Number(period);
+  const end = Date.parse(range?.end || demoEnd);
+  const offset = (Date.parse(demoEnd) - end) / dayMS;
+  const iso = (i) => new Date(end - (days - i - 1) * dayMS).toISOString().slice(0, 10);
   const names = { VIDEO_ON_DEMAND: "Videos", SHORTS: "Shorts", POSTS: "Posts" };
   const pattern = [
     835, 1098, 976, 1160, 1490, 1120, 867, 917, 1310, 1480, 1360, 1694, 1450, 1144, 939, 1250, 1620,
@@ -10,21 +19,23 @@ function sampleReport(days) {
   const daily = {};
   const total = { views: 0, engaged: 0, hours: 0, ctr: 5.84, newCtr: 4.26 };
   for (let i = 0; i < days; i++) {
-    const n = 90 - days + i;
+    const n = 90 - days + i - offset;
     const views =
       n >= 62
         ? pattern[n - 62]
-        : Math.round(810 + 245 * Math.sin(n * 0.8) + 146 * Math.sin(n * 0.34) + n * 5);
+        : Math.round(810 + 245 * Math.sin(n * 0.8) + 146 * Math.sin(n * 0.34) + Math.max(0, n) * 5);
     const engaged = Math.round(views * (0.53 + 0.096 * Math.sin(n * 0.844)));
     const hours = Math.round(engaged * (0.08 + 0.024 * Math.cos(n * 0.74)) * 60) / 60;
     const day = (daily[iso(i)] = { views, engaged, hours });
     for (const key of Object.keys(day)) total[key] += day[key];
   }
-  const previous = {
-    views: Math.round(total.views / 1.184),
-    engaged: Math.round(total.engaged / 1.127),
-    hours: total.hours / 1.216,
-  };
+  const previous = lifetime
+    ? null
+    : {
+        views: Math.round(total.views / 1.184),
+        engaged: Math.round(total.engaged / 1.127),
+        hours: total.hours / 1.216,
+      };
   const items = [];
   const formats = [];
   function group(key, views, engaged, hours, ctr, titles, weights) {
