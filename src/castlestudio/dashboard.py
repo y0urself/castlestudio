@@ -1,4 +1,4 @@
-"""Read-only, loopback-only browser view of the existing analytics reports."""
+"""Read-only browser view of the existing analytics reports."""
 
 import json
 import re
@@ -22,6 +22,12 @@ def add_command(commands) -> None:
     parser.add_argument("--demo", action="store_true", help="Use offline example data")
     parser.add_argument(
         "--no-browser", action="store_true", help="Only print the local URL"
+    )
+    parser.add_argument(
+        "--container-port",
+        type=int,
+        metavar="PORT",
+        help="Listen on all container interfaces for an offline dashboard. Publish only to 127.0.0.1.",
     )
     parser.add_argument("--skin", choices=("castle", "standard"), default="castle")
     parser.add_argument(
@@ -201,9 +207,17 @@ def page(args: Namespace) -> bytes:
 
 
 def make_server(args: Namespace) -> ThreadingHTTPServer:
-    # Each launch gets an unguessable path and an OS-assigned loopback port.
     # Keep one data source for the server lifetime, even after a sync or clear.
     args = Namespace(**vars(args))
+    port = getattr(args, "container_port", None)
+    if port is not None:
+        if not 1024 <= port <= 65535:
+            raise reports.ReportError("Container port must be between 1024 and 65535.")
+        if getattr(args, "live", False):
+            raise reports.ReportError(
+                "Container mode requires local history or --demo."
+            )
+        args.offline = True
     if not args.demo:
         args.offline = history.use_local(args)
         args.live = not args.offline
@@ -246,6 +260,8 @@ def make_server(args: Namespace) -> ThreadingHTTPServer:
         def do_GET(self):
             if self.headers.get("Host") != host:
                 return self.reply(b"{}", 403)
+            if port and self.path == "/healthz":
+                return self.reply(b"{}")
             if self.path == path:
                 return self.reply(html, mime="text/html")
             if args.demo or not self.path.startswith(path):
@@ -292,7 +308,15 @@ def make_server(args: Namespace) -> ThreadingHTTPServer:
                 return self.reply(json.dumps({"error": str(exc)}).encode(), 502)
             return self.reply(json.dumps(result, allow_nan=False).encode())
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    # Docker forwards traffic to the container interface. The browser still
+    # needs the exact loopback Host header and a fresh random URL.
+    address = ("0.0.0.0", port) if port else ("127.0.0.1", 0)
+    try:
+        server = ThreadingHTTPServer(address, Handler)
+    except OSError as exc:
+        raise reports.ReportError(
+            "Cannot bind the dashboard. Check the port is free."
+        ) from exc
     host = f"127.0.0.1:{server.server_port}"
     server.url = f"http://{host}{path}"
     return server
@@ -307,7 +331,7 @@ def run(args: Namespace) -> None:
         )
     with make_server(args) as server:
         print(f"Dashboard at {server.url}\nPress Ctrl+C to stop.", flush=True)
-        if not args.no_browser:
+        if not args.no_browser and not args.container_port:
             try:
                 webbrowser.open(server.url)
             except webbrowser.Error:

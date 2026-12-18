@@ -25,6 +25,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ runner.os == 'Linux' && github.event_name == 'pull_request' && 2 || 1 }}
 
       - name: Set up uv
         uses: greenbone/actions/uv@c4d699b2609de8ca3c95b8b13f1744d3f401f3e7 # v3.36.26
@@ -45,3 +46,12 @@ jobs:
 
       - name: Run tests
         run: uv run --no-sync pytest
+
+      - name: Smoke test Compose when the app or packaging changes
+        if: runner.os == 'Linux' && github.event_name == 'pull_request'
+        run: |
+          if ! git diff --quiet HEAD^1 HEAD -- src/ Dockerfile .dockerignore compose.yaml \
+            .python-version pyproject.toml uv.lock .github/workflows/ci.yml \
+            tests/compose_smoke.py tests/fake_youtube.py; then
+            uv run --no-sync python tests/compose_smoke.py
+          fi

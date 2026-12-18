@@ -35,8 +35,9 @@ link in your Windows browser. See [troubleshooting](docs/youtube-api.md#troubles
 if Google blocks access or you see the wrong channel.
 
 CastleStudio stores one login in `~/.config/castlestudio/token.json`.
-To disconnect, run `uv run castlestudio sync --clear` to remove any local
-history, then [revoke access in Google](https://myaccount.google.com/connections)
+To disconnect, clear both the [Compose volume](docs/containers.md#storage)
+if used and any native history (`uv run castlestudio sync --clear`).
+Then [revoke access in Google](https://myaccount.google.com/connections)
 and delete the local token file.
 
 ## Check your channel
@@ -100,6 +101,24 @@ default. Switching periods stays local. Use `--offline` to require a local
 database or `--live` to query YouTube directly, including relative retention.
 Before the first sync the default is live. See [local history](docs/history.md)
 for storage, refresh, coverage and deletion.
+
+## Run with Docker Compose
+
+Sign in on the host. Compose runs its own first sync into a named Docker
+volume. If you already imported data locally, you can
+[copy the existing databases](docs/containers.md#reuse-native-history)
+before starting the stack.
+
+```sh
+docker compose up -d --build
+docker compose logs --tail 5 dashboard
+```
+
+Open the private link from the logs. Compose reuses the host login and
+publishes the dashboard on `127.0.0.1:8765`. The `history` volume survives
+`docker compose down`. Adding `-v` removes it.
+See [Docker Compose](docs/containers.md) for Windows, Linux, alternate
+ports and a demo without credentials.
 
 ## Open the dashboard
 

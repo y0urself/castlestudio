@@ -1,6 +1,7 @@
 """Private per-channel SQLite history and local report queries."""
 
 import hashlib
+import os
 import sqlite3
 import time
 from contextlib import closing, contextmanager
@@ -33,6 +34,12 @@ PRAGMA user_version=1;
 
 
 def directory() -> Path:
+    location = os.environ.get("CASTLESTUDIO_HISTORY_DIR")
+    if location:
+        path = Path(location)
+        if not path.is_absolute():
+            raise reports.ReportError("CASTLESTUDIO_HISTORY_DIR must be absolute.")
+        return path
     return auth.TOKEN_FILE.parent / "history"
 
 
