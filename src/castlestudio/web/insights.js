@@ -239,7 +239,12 @@ $("video").onclose = () => {
 function openVideo(item) {
   activeVideo = item;
   $("videoMeta").textContent =
-    (demo ? "Demo · " : "") + types.get(item.kind).name + " · " + $("dates").textContent;
+    (demo ? "Demo · " : "") +
+    types.get(item.kind).name +
+    " · " +
+    $("topPeriod").textContent +
+    " · " +
+    $("dates").textContent;
   $("videoTitle").textContent = item.title;
   $("growth").replaceChildren();
   for (const [key, label] of [

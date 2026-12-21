@@ -47,7 +47,7 @@ def test_channel_uses_signed_in_account(send, item, capsys):
     params = parse_qs(url.query)
     assert params["mine"] == ["true"]
     assert params["part"] == ["id,snippet,statistics"]
-    assert params["fields"] == ["items(id,snippet/title,statistics)"]
+    assert params["fields"] == ["items(id,snippet(title,publishedAt),statistics)"]
     assert "test-access" not in request.url
     assert request.headers["Authorization"] == "Bearer test-access"
     assert send.call_args.kwargs["timeout"] > 0

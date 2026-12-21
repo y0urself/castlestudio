@@ -179,6 +179,17 @@ def _query(session, period: Period, **options) -> list[dict]:
         raise ReportError("Invalid Analytics report columns.") from exc
 
 
+def custom_period(start: date, end: date | None) -> Period:
+    """Validate inclusive dates before opening a Google session."""
+    if end is None:
+        raise ValueError("--start requires --end.")
+    if start > end:
+        raise ValueError("The start date must be on or before the end date.")
+    if end >= datetime.now(PACIFIC).date():
+        raise ValueError("The end date must be a completed Pacific day.")
+    return Period(start, end)
+
+
 def report_period(session, days: int, end: date | None) -> Period:
     """Keep the requested number of days even when YouTube is still processing."""
     yesterday = datetime.now(PACIFIC).date() - timedelta(days=1)

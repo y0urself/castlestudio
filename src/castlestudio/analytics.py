@@ -34,15 +34,7 @@ def add_commands(commands) -> None:
         help="Create or reuse daily Reach combined, End screens and Traffic sources reports",
     )
     parser = commands.add_parser("analytics", help="Compare videos and Shorts")
-    parser.add_argument(
-        "--days", type=int, default=28, help="Number of days (default 28)"
-    )
-    parser.add_argument(
-        "--end",
-        type=date.fromisoformat,
-        metavar="YYYY-MM-DD",
-        help="Last day in Pacific time (default latest available)",
-    )
+    add_period(parser)
     parser.add_argument(
         "--type", choices=FILTERS, help="Show only the selected content type"
     )
@@ -68,6 +60,30 @@ def add_commands(commands) -> None:
         action="store_true",
         help="Show one daily Reach CSV value before averaging and its percentage",
     )
+
+
+def add_period(parser: argparse.ArgumentParser, choices=None):
+    period = parser.add_mutually_exclusive_group()
+    period.add_argument(
+        "--days",
+        type=int,
+        default=28,
+        choices=choices,
+        help="Number of days (default 28)",
+    )
+    period.add_argument(
+        "--start",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="First day in Pacific time (requires --end)",
+    )
+    parser.add_argument(
+        "--end",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="Last day in Pacific time (default latest available)",
+    )
+    return period
 
 
 def add_ctr_unit(parser: argparse.ArgumentParser) -> None:
