@@ -112,8 +112,17 @@ function sampleReport(days) {
       );
   }
   growth(total, formats[0].total.gained + formats[1].total.gained + 8);
+  // Demonstrate incomplete Reach coverage without extrapolating partial data.
+  const partial = days > 31;
+  if (partial) {
+    for (const row of [total, ...formats.map((f) => f.total), ...items]) row.ctr = null;
+  }
   return {
     channel: "Brick Citadel",
+    ctrCoverage: partial ? { available: 31, required: days } : null,
+    ctrMessage: partial
+      ? `Daily Reach reports are available for 31 of ${days} days. Thumbnail CTR needs the full period. Try a shorter period.`
+      : null,
     start: iso(0),
     end: iso(days - 1),
     total,
@@ -140,6 +149,7 @@ function sampleDetail(key, report) {
       ];
     });
   }
+  if (key === "sources" && report.ctrCoverage) return Promise.reject(new Error(report.ctrMessage));
   const result = {};
   for (const [i, item] of report.items.entries()) {
     if (item.kind === "POSTS") continue;

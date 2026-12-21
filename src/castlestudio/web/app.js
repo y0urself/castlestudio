@@ -148,6 +148,28 @@ function line(plot, segments, color, base, fill, weight) {
     );
   }
 }
+function openNotes(title, messages) {
+  $("notesTitle").textContent = title;
+  $("notesText").replaceChildren(...messages.map((text) => element("p", text)));
+  $("notes").showModal();
+}
+$("notesButton").onclick = () => openNotes("Report notes", data.warnings);
+
+function ctrHelp() {
+  const button = element("button", null, "ctrHelp");
+  const coverage = data.ctrCoverage;
+  icon("info", button);
+  button.append(
+    coverage && coverage.required < 1000
+      ? coverage.available + "/" + coverage.required + " days"
+      : "Why?",
+  );
+  button.setAttribute("aria-label", button.textContent + " · Why thumbnail CTR is unavailable");
+  button.setAttribute("aria-haspopup", "dialog");
+  button.onclick = () => openNotes("Thumbnail CTR", [data.ctrMessage]);
+  return button;
+}
+
 function drawCards() {
   const metrics = $("metrics");
   metrics.replaceChildren();
@@ -169,7 +191,12 @@ function drawCards() {
     const detail = element("div", null, "change");
     card.append(head, amount, detail);
     if (key === "ctr") {
-      detail.append("New viewers ", element("b", format("newCtr", data.total.newCtr)));
+      if (data.ctrMessage) {
+        amount.append(ctrHelp());
+      }
+      if (!data.ctrMessage || data.total.newCtr != null)
+        detail.append("New viewers ", element("b", format("newCtr", data.total.newCtr)));
+      else detail.textContent = "Unavailable";
     } else {
       const prior = data.previous?.[key];
       if (prior > 0) {
@@ -510,8 +537,8 @@ function display(report) {
   $("channel").textContent = data.channel;
   $("status").hidden = true;
   $("report").hidden = false;
-  $("notes").textContent = [...data.warnings, data.ctrMessage].filter(Boolean).join("\n");
-  $("notes").hidden = !$("notes").textContent;
+  $("notesButton").hidden = !data.warnings.length;
+  $("notesButton").textContent = "Report notes (" + data.warnings.length + ")";
   $("footer").textContent = demo
     ? "Fictional data for exploring CastleStudio."
     : "Dates use Pacific time. A dash means no value is available. " +
