@@ -204,10 +204,12 @@ def details(session, period, report, kinds, ctr_unit):
         rates = reach.thumbnail_ctr(session, period, ctr_unit, report.video_types)
     except reports.ReportError as exc:
         rates = reach.ThumbnailRates()
-        ctr_error = str(exc)
+        ctr_error = exc
     else:
         if not rates.by_video:
-            ctr_error = "The Reach reports contain no thumbnail impressions."
+            ctr_error = reports.ReportError(
+                "The Reach reports contain no thumbnail impressions."
+            )
 
     return titles, rates, ctr_error
 

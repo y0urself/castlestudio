@@ -281,3 +281,22 @@ def test_video_routes_are_bound_to_the_loaded_report(
         request("7.json", **headers)
         assert request(route, **headers)[0] == 404
         assert len(calls) == 1
+
+
+def test_missing_reach_days_have_a_contextual_explanation(
+    options, fake_channel, monkeypatch
+):
+    def missing(*args):
+        raise reach.IncompleteCoverage(
+            "Reach", 31, 90, "Run 'uv run castlestudio analytics --days 31'."
+        )
+
+    monkeypatch.setattr(reach, "thumbnail_ctr", missing)
+    monkeypatch.setattr(reports, "_query", lambda *args, **kwargs: [])
+    monkeypatch.setattr(reports, "video_titles", lambda *args: {})
+    result = dashboard.load_report(90, options)
+    assert result["total"]["ctr"] is None
+    assert result["ctrCoverage"] == {"available": 31, "required": 90}
+    assert "31 of 90 days" in result["ctrMessage"]
+    assert "uv run" not in result["ctrMessage"]
+    assert result["warnings"] == []
