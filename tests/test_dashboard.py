@@ -18,6 +18,7 @@ from castlestudio import auth, channel, cli, dashboard, reach, reports
 def options():
     return Namespace(
         days=7,
+        start=None,
         end=date(2024, 1, 7),
         new_viewers_csv=None,
         ctr_unit="ratio",
@@ -91,7 +92,8 @@ def test_private_report_routes(options, monkeypatch):
         assert json.loads(request("28.json", **headers)[1])["days"] == 28
         status, body = request("90.json", **headers)
         assert status == 502 and json.loads(body)["error"] == "Sign in first."
-        assert calls == [28, 90]
+        assert request("lifetime.json", **headers)[0] == 200
+        assert calls == [28, 90, None]
 
 
 def test_export_locks_range(options, tmp_path):
@@ -99,6 +101,7 @@ def test_export_locks_range(options, tmp_path):
     with serve(options) as request:
         assert '"locked": true' in request()[1]
         assert request("28.json", **{"X-CastleStudio": "dashboard"})[0] == 404
+        assert request("lifetime.json", **{"X-CastleStudio": "dashboard"})[0] == 404
 
 
 @pytest.mark.parametrize(
@@ -108,6 +111,11 @@ def test_export_locks_range(options, tmp_path):
         ["--demo", "--new-viewers-csv", "test.csv"],
         ["--new-viewers-csv", "test.csv"],
         ["--days", "8"],
+        ["--start", "2024-01-01"],
+        ["--start", "2024-01-07", "--end", "2024-01-01"],
+        ["--start", "2024-01-01", "--end", "2024-01-07", "--lifetime"],
+        ["--start", "2024-01-01", "--end", "2024-01-07", "--days", "7"],
+        ["--days", "7", "--lifetime"],
         ["--mode", "invalid"],
     ],
 )
@@ -153,6 +161,133 @@ def fake_channel(monkeypatch):
     )
     monkeypatch.setattr(reports, "statistics", lambda *args: report)
     return report
+
+
+def test_custom_ranges(options, monkeypatch):
+    calls = []
+
+    def fetch(days, args, *, end=None):
+        calls.append((days, end))
+        return {"start": "2024-02-29", "end": "2024-02-29", "items": []}
+
+    monkeypatch.setattr(dashboard, "load_report", fetch)
+    headers = {"X-CastleStudio": "dashboard"}
+    url = "custom.json?start=2024-02-29&end="
+    with serve(options) as request:
+        assert request(url + "2024-03-01")[0] == 403
+        assert request(url + "2024-02-30", **headers)[0] == 400
+        assert request(url + "2024-02-28", **headers)[0] == 400
+        assert request(url + "9999-12-31", **headers)[0] == 400
+        assert request(url + "2024-03-01&end=2024-03-02", **headers)[0] == 404
+        assert not calls
+        status, body = request(url + "2024-02-29", **headers)
+        assert status == 200
+        old = json.loads(body)["detailPath"]
+        assert request(url + "2024-03-03", **headers)[0] == 200
+        assert request(old + "sources.json", **headers)[0] == 404
+        assert calls == [(1, date(2024, 2, 29)), (4, date(2024, 3, 3))]
+
+
+def test_custom_export_lock(monkeypatch, options):
+    commands = []
+    monkeypatch.setattr(dashboard, "run", commands.append)
+    cli.main(
+        [
+            "dashboard",
+            "--start",
+            "2024-01-02",
+            "--end",
+            "2024-01-05",
+            "--new-viewers-csv",
+            "test.csv",
+        ]
+    )
+    custom = commands[0]
+    assert custom.days == 4
+    monkeypatch.setattr(
+        dashboard,
+        "load_report",
+        lambda *args, **kwargs: {
+            "start": "2024-01-02",
+            "end": "2024-01-05",
+            "items": [],
+        },
+    )
+    headers = {"X-CastleStudio": "dashboard"}
+    url = "custom.json?start=2024-01-02&end=2024-01-05"
+    with serve(custom) as request:
+        assert '"days": "custom"' in request()[1]
+        assert request(url, **headers)[0] == 200
+        assert request(url.replace("01-05", "01-06"), **headers)[0] == 404
+        assert request("28.json", **headers)[0] == 404
+    options.new_viewers_csv = custom.new_viewers_csv
+    with serve(options) as request:
+        assert request(url, **headers)[0] == 404
+
+
+def test_lifetime_uses_pacific_dates_without_comparison(
+    options, fake_channel, monkeypatch
+):
+    info = channel.Channel("test-id", "Test", 100, 2, 1, "2021-08-03T02:05:00Z")
+    monkeypatch.setattr(channel, "get_channel", lambda credentials: info)
+    expected = reports.Period(date(2021, 8, 2), options.end)
+    calls = []
+
+    def statistics(session, period, limit):
+        calls.append(period)
+        return fake_channel
+
+    def query(session, period, **options):
+        assert options == {"dimensions": "day"}
+        calls.append(period)
+        return []
+
+    def details(session, period, *args):
+        calls.append(period)
+        return {}, reach.ThumbnailRates(), None
+
+    monkeypatch.setattr(reports, "statistics", statistics)
+    monkeypatch.setattr(reports, "_query", query)
+    monkeypatch.setattr(dashboard.analytics, "details", details)
+    result = dashboard.load_report(None, options)
+    assert calls == [expected] * 3
+    assert (result["start"], result["end"]) == ("2021-08-02", "2024-01-07")
+    assert result["previous"] is None
+    assert result["items"][0]["views"] == 12
+
+
+@pytest.mark.parametrize(
+    "published", [None, "bad", "2022-01-01", "2024-01-09T12:00:00Z"]
+)
+def test_unavailable_lifetime(published, options):
+    with pytest.raises(reports.ReportError):
+        dashboard._lifetime(published, options.end)
+
+
+def test_lifetime_export_lock(monkeypatch):
+    commands = []
+    monkeypatch.setattr(dashboard, "run", commands.append)
+    cli.main(
+        [
+            "dashboard",
+            "--lifetime",
+            "--end",
+            "2024-01-07",
+            "--new-viewers-csv",
+            "test.csv",
+        ]
+    )
+    options = commands[0]
+    assert options.days is None
+    monkeypatch.setattr(
+        dashboard,
+        "load_report",
+        lambda *args: {"start": "2024-01-07", "end": "2024-01-07", "items": []},
+    )
+    with serve(options) as request:
+        assert '"days": "lifetime"' in request()[1]
+        assert request("28.json", **{"X-CastleStudio": "dashboard"})[0] == 404
+        assert request("lifetime.json", **{"X-CastleStudio": "dashboard"})[0] == 200
 
 
 def test_report(options, fake_channel, tmp_path, monkeypatch):

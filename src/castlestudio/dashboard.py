@@ -1,10 +1,11 @@
 """Read-only, loopback-only browser view of the existing analytics reports."""
 
 import json
+import re
 import secrets
 import webbrowser
 from argparse import Namespace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
@@ -30,8 +31,14 @@ def add_command(commands) -> None:
         choices=("light", "dark"),
         help="Initial color mode (Castle defaults to dark, Standard to light)",
     )
-    parser.add_argument("--days", type=int, default=28, choices=PERIODS)
-    parser.add_argument("--end", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    period = analytics.add_period(parser, PERIODS)
+    period.add_argument(
+        "--lifetime",
+        action="store_const",
+        const=None,
+        dest="days",
+        help="Show analytics since channel creation",
+    )
     analytics.add_ctr_unit(parser)
     parser.add_argument(
         "--new-viewers-csv",
@@ -49,7 +56,23 @@ def _growth(stats: reports.Stats) -> dict:
     return {"gained": stats.gained, "perK": stats.subs_per_thousand}
 
 
-def load_report(days: int, args: Namespace) -> dict:
+def _lifetime(published_at: str | None, end: date) -> reports.Period:
+    """Match the channel creation instant to YouTube's reporting day."""
+    try:
+        created = datetime.fromisoformat(published_at or "")
+        if created.tzinfo is None:
+            raise ValueError
+        start = created.astimezone(reports.PACIFIC).date()
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise reports.ReportError(
+            "Channel creation date unavailable. Choose a shorter period."
+        ) from exc
+    if start > end:
+        raise reports.ReportError("The report ends before the channel was created.")
+    return reports.Period(start, end)
+
+
+def load_report(days: int | None, args: Namespace, *, end: date | None = None) -> dict:
     """Only send presentation data to the browser. OAuth stays in Python."""
     credentials = auth.get_credentials()
     info = channel.get_channel(credentials)
@@ -57,7 +80,9 @@ def load_report(days: int, args: Namespace) -> dict:
         reach.new_viewer_ctr(args.new_viewers_csv) if args.new_viewers_csv else {}
     )
     with AuthorizedSession(credentials, max_refresh_attempts=0) as session:
-        period = reports.report_period(session, days, args.end)
+        period = reports.report_period(session, days or 1, end or args.end)
+        if days is None:
+            period = _lifetime(info.published_at, period.end)
         report = reports.statistics(session, period, reports.RANKING_SIZE)
         warnings = report.warnings
         try:
@@ -65,13 +90,16 @@ def load_report(days: int, args: Namespace) -> dict:
         except reports.ReportError as exc:
             daily = {}
             warnings.append(f"Daily trend unavailable. {exc}")
-        try:
-            before = reports.Period(
-                period.start - timedelta(days=days), period.start - timedelta(days=1)
-            )
-            previous = _metrics(reports.channel_total(session, before))
-        except (reports.ReportError, OverflowError):
-            previous = None
+        previous = None
+        if days is not None:
+            try:
+                before = reports.Period(
+                    period.start - timedelta(days=days),
+                    period.start - timedelta(days=1),
+                )
+                previous = _metrics(reports.channel_total(session, before))
+            except (reports.ReportError, OverflowError):
+                pass
         titles, ctr, reason = analytics.details(
             session, period, report, report.videos, args.ctr_unit
         )
@@ -157,6 +185,14 @@ def page(args: Namespace) -> bytes:
     def asset(name):
         return root.joinpath(name).read_text(encoding="utf-8")
 
+    config = {"days": args.days or "lifetime", "locked": bool(args.new_viewers_csv)}
+    if not args.demo:
+        yesterday = datetime.now(reports.PACIFIC).date() - timedelta(days=1)
+        config["maxDate"] = yesterday.isoformat()
+    if args.start:
+        config.update(
+            days="custom", start=args.start.isoformat(), end=args.end.isoformat()
+        )
     html = asset("index.html")
     for marker, value in {
         "SKIN": args.skin,
@@ -166,7 +202,7 @@ def page(args: Namespace) -> bytes:
         "SCRIPT": asset("app.js"),
         "INSIGHTS": asset("insights.js"),
         "DEMO": asset("demo.js") if args.demo else "",
-        "CONFIG": json.dumps({"days": args.days, "locked": bool(args.new_viewers_csv)}),
+        "CONFIG": json.dumps(config),
     }.items():
         html = html.replace("<!--" + marker + "-->", value)
     return html.encode()
@@ -177,8 +213,13 @@ def make_server(args: Namespace) -> ThreadingHTTPServer:
     path = "/" + secrets.token_urlsafe(24) + "/"
     html = page(args)
     lock = Lock()
-    ranges = (args.days,) if args.new_viewers_csv else PERIODS
-    routes = {f"{path}{days}.json": days for days in ranges}
+    ranges = (*PERIODS, None)
+    if args.new_viewers_csv:
+        ranges = () if args.start else (args.days,)
+    routes = {f"{path}{days or 'lifetime'}.json": days for days in ranges}
+    custom = re.compile(
+        r"custom\.json\?start=(\d{4}-\d{2}-\d{2})&end=(\d{4}-\d{2}-\d{2})"
+    )
 
     # Only the latest snapshot per range remains accessible. A refresh can
     # move the date window or reorder the ranking, even for the same range.
@@ -212,15 +253,28 @@ def make_server(args: Namespace) -> ThreadingHTTPServer:
                 return self.reply(b"{}", 404)
             if self.headers.get("X-CastleStudio") != "dashboard":
                 return self.reply(b"{}", 403)
+            window = None
+            if match := custom.fullmatch(self.path[len(path) :]):
+                try:
+                    start, end = map(date.fromisoformat, match.groups())
+                    window = reports.custom_period(start, end)
+                except ValueError as exc:
+                    return self.reply(json.dumps({"error": str(exc)}).encode(), 400)
+                if args.new_viewers_csv and (start != args.start or end != args.end):
+                    return self.reply(b"{}", 404)
             try:
                 fetch = None
                 with lock:
-                    if self.path in routes:
-                        days = routes[self.path]
-                        result = load_report(days, args)
+                    if window or self.path in routes:
+                        if window:
+                            result = load_report(window.days, args, end=window.end)
+                            slot = "custom"
+                        else:
+                            slot = routes[self.path]
+                            result = load_report(slot, args)
                         prefix = secrets.token_urlsafe(12) + "/"
                         result["detailPath"] = prefix
-                        details[days] = {
+                        details[slot] = {
                             path + prefix + key + ".json": fn
                             for key, fn in _detail_routes(result, args.ctr_unit).items()
                         }

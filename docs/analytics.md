@@ -38,6 +38,9 @@ days for the latest day YouTube reports for all requested Analytics metrics. It
 counts back from that date, so `--days 28` covers 28 days even when processing
 [takes two or three days](https://developers.google.com/youtube/analytics/data_model).
 Use `--end YYYY-MM-DD` to reproduce a period or to query older data.
+For an exact range, replace `--days` with `--start YYYY-MM-DD` and supply
+`--end`. For example, `--start 2026-12-01 --end 2026-12-10` covers ten days.
+The dashboard's **Custom** button uses the same dates.
 
 | Column | Meaning |
 | --- | --- |

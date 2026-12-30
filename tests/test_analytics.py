@@ -383,6 +383,17 @@ def test_rejected_core_query_names_the_request(send, capsys):
     assert send.call_count == 1
 
 
+def test_custom_dates_include_both_days_across_dst(send, capsys):
+    send.side_effect = [total(), formats(), *top(), response({})]
+    cli.main(
+        ["analytics", "--start", "2025-03-08", "--end", "2025-03-10", "--channel-only"]
+    )
+    assert "2025-03-08 to 2025-03-10  |  3 days" in capsys.readouterr().out
+    for call in send.call_args_list[:-1]:
+        assert "startDate=2025-03-08" in call.args[0].url
+        assert "endDate=2025-03-10" in call.args[0].url
+
+
 def test_reporting_denied_still_shows_channel_total(send, capsys):
     send.side_effect = [
         total(),
@@ -440,6 +451,9 @@ def test_titles_are_batched():
     "args",
     [
         ["--days", "0"],
+        ["--start", "2025-03-09"],
+        ["--start", "2025-03-09", "--end", "2025-03-08"],
+        ["--start", "2025-03-09", "--end", "2025-03-12", "--days", "3"],
         ["--days", "-2"],
         ["--limit", "201"],
         ["--channel-only", "--limit", "2"],

@@ -55,6 +55,11 @@ def main(argv: list[str] | None = None) -> None:
     if args.command is None:
         parser.print_help()
         return
+    if args.command in ("analytics", "dashboard") and args.start:
+        try:
+            args.days = reports.custom_period(args.start, args.end).days
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.command == "analytics":
         if args.days < 1:
             parser.error("--days must be positive")

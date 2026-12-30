@@ -21,6 +21,7 @@ class Channel:
     views: int
     subscribers: int | None
     public_videos: int
+    published_at: str | None = None
 
 
 def _api_error(status: int, data: dict) -> ChannelError:
@@ -78,6 +79,7 @@ def _parse_channel(data: dict) -> Channel:
     return Channel(
         id=_text(item["id"]),
         title=_text(item["snippet"]["title"]),
+        published_at=item["snippet"].get("publishedAt"),
         views=_count(stats["viewCount"]),
         subscribers=_count(subscribers) if subscribers is not None else None,
         public_videos=_count(stats["videoCount"]),
@@ -94,7 +96,7 @@ def get_channel(credentials: Credentials) -> Channel:
                 params={
                     "mine": "true",
                     "part": "id,snippet,statistics",
-                    "fields": "items(id,snippet/title,statistics)",
+                    "fields": "items(id,snippet(title,publishedAt),statistics)",
                 },
                 timeout=15,
             )
